@@ -1,0 +1,17 @@
+{
+  "github": {
+    "url": "https://api.githubcopilot.com/mcp/",
+    "token_env": "GITHUB_MCP_TOKEN",
+    "note": "Prefer the gh CLI. For MCP: export GITHUB_MCP_TOKEN=\"$(gh auth token)\" in the shell that starts the agent."
+  },
+  "coderabbit": {
+    "url": "https://mcp.coderabbit.ai/",
+    "note": "OAuth in the browser on first use (/mcp in Claude, codex mcp login coderabbit)."
+  },
+  "sourcegraph": {
+    "url_env": "SRC_ENDPOINT",
+    "path": "/.api/mcp",
+    "token_env": "SRC_ACCESS_TOKEN",
+    "note": "Enterprise instances only; skipped unless SRC_ENDPOINT is set."
+  }
+}
