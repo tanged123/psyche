@@ -1,8 +1,7 @@
 {
   "github": {
-    "url": "https://api.githubcopilot.com/mcp/",
-    "token_env": "GITHUB_MCP_TOKEN",
-    "note": "Prefer the gh CLI. For MCP: export GITHUB_MCP_TOKEN=\"$(gh auth token)\" in the shell that starts the agent."
+    "command": "psyche-github-mcp",
+    "note": "Install with nix profile add .#agent; reads the gh token (gh auth login) at launch."
   },
   "coderabbit": {
     "url": "https://mcp.coderabbit.ai/",

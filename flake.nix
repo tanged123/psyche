@@ -44,9 +44,24 @@
             ''
           else
             pkgs.mermaid-cli;
+        # GitHub's MCP server with the gh keychain token, read at launch. Works in
+        # GUI agents (Claude Desktop) that never see the shell's environment.
+        github-mcp = pkgs.writeShellApplication {
+          name = "psyche-github-mcp";
+          runtimeInputs = [
+            pkgs.gh
+            pkgs.github-mcp-server
+          ];
+          text = ''
+            GITHUB_PERSONAL_ACCESS_TOKEN="$(gh auth token)" || { echo "psyche-github-mcp: run gh auth login" >&2; exit 1; }
+            export GITHUB_PERSONAL_ACCESS_TOKEN
+            exec github-mcp-server stdio --toolsets=default,actions "$@"
+          '';
+        };
         # CLIs agents drive: GitHub/CI, MCP server runtimes, diagrams, formatting.
         agent = with pkgs; [
           gh
+          github-mcp
           nodejs
           uv
           shellcheck
