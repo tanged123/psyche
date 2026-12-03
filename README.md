@@ -294,9 +294,10 @@ copied to `~/.claude/skills`, `~/.agents/skills` (Codex) and `~/.gemini/skills`:
 at user scope with every installed agent CLI (Claude Code, Codex, Gemini), removing
 and re-adding so reruns are idempotent. No tokens are written to config:
 
-- **GitHub:** prefer the `gh` CLI (keychain auth: `gh auth login`). The MCP server
-  reads `GITHUB_MCP_TOKEN`; the shell's `claude`/`codex`/`gemini` wrappers fill it
-  from `gh auth token` for that process only.
+- **GitHub:** prefer the `gh` CLI (keychain auth: `gh auth login`). For MCP,
+  `psyche-github-mcp` (in `.#agent`) runs GitHub's server over stdio with the
+  `gh` token read at launch, so it works in Claude Desktop and every CLI without
+  exporting a token. Toolsets: default plus `actions` for CI.
 - **CodeRabbit:** OAuth in the browser on first use (`/mcp`, `codex mcp login coderabbit`).
 - **Sourcegraph:** Enterprise-only; registered when `SRC_ENDPOINT` is set.
 - **Codecov:** no official server; CI uploads coverage and agents read the PR comment.
@@ -315,7 +316,7 @@ CodeRabbit config. `CLAUDE.md` and `GEMINI.md` import `AGENTS.md`.
 
 ## Agent toolchain, editor and macOS defaults
 
-- `nix profile add .#agent` installs `gh`, Node (for `npx` MCP servers), `uv`,
+- `nix profile add .#agent` installs `gh`, the `psyche-github-mcp` launcher, Node (for `npx` MCP servers), `uv`,
   shellcheck, mermaid-cli and nixfmt from the lock.
 - [vscode/extensions.txt](vscode/extensions.txt) lists review extensions; `prr <pr>`
   checks out a PR and opens it in VS Code.

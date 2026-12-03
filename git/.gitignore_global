@@ -10,3 +10,5 @@ Thumbs.db
 *.swo
 # Keep the previous protection for local environment secrets.
 .env
+
+**/.claude/settings.local.json

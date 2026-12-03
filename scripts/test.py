@@ -224,6 +224,23 @@ class InstallerTests(unittest.TestCase):
         text = '[include]\n\tpath = "C:\\\\src\\\\pysche\\\\git\\\\.gitconfig"\n[user]\n'
         self.assertEqual(install.remove_legacy(text, 'git/.gitconfig', 'git'), '[user]\n')
 
+    @unittest.skipIf(os.name == 'nt', 'POSIX stub executables')
+    def test_github_mcp_registers_launcher_by_absolute_path(self):
+        bin_dir = self.home / 'bin'
+        bin_dir.mkdir()
+        for name in ['claude', 'codex', 'gemini', 'psyche-github-mcp']:
+            stub = bin_dir / name
+            stub.write_text('#!/bin/sh\n')
+            stub.chmod(0o755)
+        env = dict(os.environ, PATH=str(bin_dir), SRC_ENDPOINT='')
+        result = subprocess.run([sys.executable, str(ROOT / 'scripts/mcp.py'), '--dry-run'],
+                                capture_output=True, text=True, env=env, check=True)
+        github = [line for line in result.stdout.splitlines() if ' github' in line and ' add' in line]
+        launcher = str(bin_dir / 'psyche-github-mcp')
+        self.assertEqual(len(github), 3, result.stdout)
+        self.assertTrue(all(line.endswith(launcher) or json.dumps(launcher) in line for line in github), github)
+        self.assertNotIn('Bearer', ' '.join(github))
+
     def test_xdg_only_git_config_stays_authoritative(self):
         path = self.write('.config/git/config', '[pull]\n ff = false\n')
         self.run_install('--components', 'git')
