@@ -10,12 +10,14 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-24.04, macos-15, windows-2022]
+        # 3.9 is the supported floor (Apple's /usr/bin/python3); 3.x tracks the newest stable.
+        python: ['3.9', '3.x']
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
-          python-version: '3.9'
+          python-version: ${{ matrix.python }}
       - name: Install Unix check tools
         if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y shellcheck zsh
