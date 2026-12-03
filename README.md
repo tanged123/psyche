@@ -258,27 +258,85 @@ Don't edit deployed copies; edit this checkout and rerun installation. Check the
 dry run when migrating an older clone at a different path; automatic migration
 recognizes the current checkout and its sibling named `pysche`.
 
-## AI preferences
+## AI preferences and skills
 
-[ai/preferences.md](ai/preferences.md) is the source of personal beliefs, distilled
-from Pantheon's and SignalScope's agent guidance. It covers concise speech/code,
-small concrete implementations, explicit ownership, deterministic behavior,
-restrained accessible UI, useful testing and autonomous work within authorization.
-Project-specific languages, schemas, palettes and release rituals stay in projects.
+[ai/preferences.md](ai/preferences.md) holds the always-on defaults for any coding
+agent, independent of domain: communication, the factory loop (every correction
+becomes a deterministic check, after Lauren Tan's *All Code Is Slop (Except
+Mine)*), ownership and validation. Domain rules live in skills, loaded only when
+they apply. The installer embeds it in managed
+blocks in `~/.claude/CLAUDE.md`, `~/.codex/AGENTS.md` and `~/.gemini/GEMINI.md`,
+keeping existing instructions outside the block. Codex's `AGENTS.override.md` takes
+precedence; the installer reports it without changing it.
 
-The installer embeds that file in managed blocks in `~/.codex/AGENTS.md` and
-`~/.claude/CLAUDE.md`, preserving existing instructions outside the block. These are
-native user-level files documented by
-[Codex](https://developers.openai.com/codex/guides/agents-md) and
-[Claude Code](https://code.claude.com/docs/en/memory). Start a new agent session after
-updating them. Codex's `AGENTS.override.md` takes precedence; the installer reports
-its presence without changing it. Review existing personal instructions if they
-conflict with the new defaults.
+Task-specific guidance lives in [Agent Skills](ai/skills) (`SKILL.md` standard),
+copied to `~/.claude/skills`, `~/.agents/skills` (Codex) and `~/.gemini/skills`:
 
-The repository's `AGENTS.md` points to the same preference source; `CLAUDE.md`
-imports it. No model names, account state, approval bypasses, MCP connections or
-provider configuration are synchronized. Other AI clients can use the preference
-file as context, but are not claimed to load these native files automatically.
+| Skill | Use |
+| --- | --- |
+| `refine` | `/refine <rambling request>`: restructure into a high-impact prompt, show it, start work |
+| `voice` | etang-voice for PRs, docs and messages |
+| `pr` | Small, interpretable pull requests with evidence |
+| `critique` | Code review that ends in enforced checks |
+| `ratchet` | Turn a correction into a lint rule, type, test or boundary |
+| `verify` | Run it and capture evidence; baselines, property tests, model checks |
+| `frontend` | UI and websites: design restraint, accessibility, client state |
+| `backend` | Services and data: contracts, idempotency, migrations, operability |
+| `sim` | Deterministic simulation and numerics: seeds, units, frames, references |
+| `embedded` | Flight/embedded software: Power of 10, Ada/SPARK, timing, FDIR, MC/DC |
+| `diagram` | Local Excalidraw (with LaTeX) or Mermaid diagrams |
+| `chart`, `slides` | Data visualization and presentation shorthand |
+| `brain` | The Obsidian vault as shared agent memory |
+
+## MCP servers
+
+[ai/mcp.json](ai/mcp.json) lists servers; `python3 scripts/mcp.py` registers them
+at user scope with every installed agent CLI (Claude Code, Codex, Gemini), removing
+and re-adding so reruns are idempotent. No tokens are written to config:
+
+- **GitHub:** prefer the `gh` CLI (keychain auth: `gh auth login`). The MCP server
+  reads `GITHUB_MCP_TOKEN`; the shell's `claude`/`codex`/`gemini` wrappers fill it
+  from `gh auth token` for that process only.
+- **CodeRabbit:** OAuth in the browser on first use (`/mcp`, `codex mcp login coderabbit`).
+- **Sourcegraph:** Enterprise-only; registered when `SRC_ENDPOINT` is set.
+- **Codecov:** no official server; CI uploads coverage and agents read the PR comment.
+- **Web search** is built into each agent.
+
+## Repo template
+
+```sh
+nix flake init -t github:tanged123/psyche#repo   # or path/to/your/checkout#repo
+```
+
+Pinned toolchain via `nix develop`/direnv, git-hooks.nix (same hooks locally and in
+`nix flake check`), CI that runs `nix flake check`, an `AGENTS.md` skeleton with
+enforced boundaries and banned patterns, a feature map, PR template and
+CodeRabbit config. `CLAUDE.md` and `GEMINI.md` import `AGENTS.md`.
+
+## Agent toolchain, editor and macOS defaults
+
+- `nix profile add .#agent` installs `gh`, Node (for `npx` MCP servers), `uv`,
+  shellcheck, mermaid-cli and nixfmt from the lock.
+- [vscode/extensions.txt](vscode/extensions.txt) lists review extensions; `prr <pr>`
+  checks out a PR and opens it in VS Code.
+- `macos/apply.sh` applies [macos/duti.conf](macos/duti.conf): `.md` opens in VS Code
+  even though OpenEmu also claims `.md` for Genesis ROMs (OpenEmu still imports ROMs
+  added to its library).
+- kitty and Ghostty share the Catppuccin Mocha theme; kitty adds splits and remote
+  control (`kitten @`) for running agents side by side.
+
+## Weekly maintenance
+
+```sh
+python3 scripts/maintain.py --dry-run     # report only
+python3 scripts/maintain.py --schedule    # launchd / systemd timer / Task Scheduler
+```
+
+Sunday 10:00 local, caught up after sleep. Prunes Nix generations older than 30 days
+and collects garbage, prunes stale Git worktree metadata under `~/sources` (never
+worktree directories), and reports storage, SMART and battery health to the vault's
+`Areas/Machines/<host>/` (`$PSYCHE_BRAIN`, or Google Drive's `My Drive/obsidian`) plus
+`~/.local/state/psyche/reports/`. Exit status 1 means the report needs attention.
 
 ## Validation
 

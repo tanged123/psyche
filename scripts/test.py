@@ -4,6 +4,7 @@ import contextlib
 import io
 import json
 import os
+import re
 from pathlib import Path
 import shutil
 import subprocess
@@ -13,6 +14,7 @@ import unittest
 from unittest import mock
 
 import install
+import maintain
 import tools
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -59,13 +61,15 @@ class InstallerTests(unittest.TestCase):
 
     def test_manual_mode_keeps_all_user_configs(self):
         paths = {'.gitconfig': '[user]\n name = Mine\n', '.codex/AGENTS.md': 'My rules\n',
-                 '.config/starship.toml': 'add_newline = false\n'}
+                 '.config/starship.toml': 'add_newline = false\n', '.claude/skills/voice/SKILL.md': 'My voice\n'}
         for path, content in paths.items():
             self.write(path, content)
         self.run_install('--manual')
         for path, content in paths.items():
             self.assertEqual((self.home / path).read_text(encoding='utf-8'), content)
         self.assertFalse(self.profile.exists())
+        self.assertFalse((self.home / '.gemini/skills').exists())
+        self.assertTrue((self.home / '.config/psyche/ai/skills/voice/SKILL.md').exists())
 
     def test_custom_prompt_and_later_edits_are_preserved(self):
         path = self.write('.config/starship.toml', 'add_newline = false\n')
@@ -88,10 +92,13 @@ class InstallerTests(unittest.TestCase):
     @unittest.skipIf(os.name == 'nt', 'Ghostty targets Unix desktops')
     def test_ghostty_defaults_preserve_local_overrides(self):
         path = self.write('.config/ghostty/config.ghostty', 'font-size = 16\n')
+        kitty = self.write('.config/kitty/kitty.conf', 'font_size 15.0\n')
         self.run_install('--components', 'terminal')
         self.assertTrue(path.read_text(encoding='utf-8').endswith('font-size = 16\n'))
         self.assertIn('background = #1e1e2e', path.read_text(encoding='utf-8'))
         self.assertFalse((path.parent / 'config').exists())
+        self.assertTrue(kitty.read_text(encoding='utf-8').endswith('font_size 15.0\n'))
+        self.assertIn('background #1e1e2e', kitty.read_text(encoding='utf-8'))
         self.run_install('--components', 'terminal')
         self.assertEqual(len(self.backups()), 1)
 
@@ -121,12 +128,101 @@ class InstallerTests(unittest.TestCase):
         self.write('.codex/AGENTS.md', 'Existing Codex preference.\n')
         self.write('.claude/CLAUDE.md', 'Existing Claude preference.\n')
         self.run_install('--components', 'ai')
-        for path in ['.codex/AGENTS.md', '.claude/CLAUDE.md']:
+        for path in ['.codex/AGENTS.md', '.claude/CLAUDE.md', '.gemini/GEMINI.md']:
             content = (self.home / path).read_text(encoding='utf-8')
             self.assertIn((ROOT / 'ai/preferences.md').read_text(encoding='utf-8'), content)
-            self.assertIn('Existing', content)
+            if not path.startswith('.gemini'):
+                self.assertIn('Existing', content)
         self.run_install('--components', 'ai')
         self.assertEqual(len(self.backups()), 1)
+
+    def test_skills_deploy_to_every_agent(self):
+        self.run_install('--components', 'ai')
+        names = sorted(p.parent.name for p in (ROOT / 'ai/skills').glob('*/SKILL.md'))
+        self.assertIn('refine', names)
+        for home in ['.claude/skills', '.agents/skills', '.gemini/skills']:
+            for name in names:
+                deployed = self.home / home / name / 'SKILL.md'
+                self.assertEqual(deployed.read_bytes(), (ROOT / 'ai/skills' / name / 'SKILL.md').read_bytes())
+
+    def test_skills_have_standard_frontmatter(self):
+        for skill in (ROOT / 'ai/skills').glob('*/SKILL.md'):
+            head = skill.read_text(encoding='utf-8').split('---')[1]
+            self.assertIn(f'name: {skill.parent.name}\n', head)
+            description = re.search(r'\ndescription: (.*)\n', head).group(1)
+            if not description.startswith('"'):
+                self.assertNotRegex(description, r': | #', f'{skill}: quote a description containing ": " or " #"; plain YAML scalars end there')
+            self.assertTrue(40 <= len(description.strip('"')) <= 1024, skill)
+
+    def test_maintenance_dry_run_reports_without_changes(self):
+        vault = self.home / 'vault'
+        vault.mkdir()
+        env = dict(os.environ, HOME=str(self.home), USERPROFILE=str(self.home), PSYCHE_BRAIN='')
+        result = subprocess.run([sys.executable, str(ROOT / 'scripts/maintain.py'), '--dry-run',
+                                 '--vault', str(vault), '--repos', str(self.home / 'none')],
+                                capture_output=True, text=True, env=env)
+        self.assertIn(result.returncode, (0, 1), result.stderr)
+        reports = list(vault.glob('Areas/Machines/*/*.md'))
+        self.assertEqual(len(reports), 1)
+        self.assertTrue(reports[0].name.endswith('-dry-run.md'), 'previews must not replace a real report')
+        text = reports[0].read_text(encoding='utf-8')
+        for heading in ['## Storage', '## Nix garbage collection', '## Git worktrees', 'status: ']:
+            self.assertIn(heading, text)
+        self.assertEqual(len(list((self.home / '.local/state/psyche/reports').glob('*.md'))), 1)
+
+    def test_no_personal_data_in_repository(self):
+        """This repo is public. Generic patterns here; personal terms (name, hostnames,
+        accounts) go one per line in the untracked ~/.config/psyche/private-terms."""
+        patterns = {
+            'email address': r'[A-Za-z0-9._%+-]+@(?!example\.|users\.noreply\.github\.com|noreply\.)[A-Za-z0-9-]+\.[A-Za-z0-9.-]*[A-Za-z]{2,}',
+            'home path': r'(?:/Users/|/home/|[A-Z]:\\{1,2}Users\\{1,2})(?!runner\b)[A-Za-z][\w.-]+',
+            'cloud account path': r'GoogleDrive-[\w.+-]+@',
+            'token': r'\b(?:ghp_|github_pat_|gho_|sk-ant-|AKIA)[A-Za-z0-9_]{12,}',
+        }
+        private = Path.home() / '.config/psyche/private-terms'
+        terms = [t.strip() for t in private.read_text(encoding='utf-8').splitlines()
+                 if t.strip() and not t.startswith('#')] if private.is_file() else []
+        allowed = ['git@github.com', 'noreply@anthropic.com']
+        problems = []
+        # Tracked files in a checkout; the Nix sandbox copy has no .git and holds only tracked files.
+        if (ROOT / '.git').exists():
+            listed = subprocess.run(['git', '-C', str(ROOT), 'ls-files', '-z'], capture_output=True, text=True, check=True)
+            files = [ROOT / name for name in listed.stdout.split('\0') if name]
+        else:
+            files = [p for p in ROOT.rglob('*') if p.is_file()]
+        for path in sorted(files):
+            if not path.is_file() or path.name == 'flake.lock':
+                continue
+            text = path.read_text(encoding='utf-8', errors='ignore')
+            for allow in allowed:
+                text = text.replace(allow, '')
+            for label, pattern in patterns.items():
+                for match in re.finditer(pattern, text):
+                    problems.append(f'{path.relative_to(ROOT)}: {label}: {match.group(0)}')
+            lowered = text.lower()
+            problems += [f'{path.relative_to(ROOT)}: private term #{i + 1}'
+                         for i, term in enumerate(terms) if term.lower() in lowered]
+        self.assertEqual(problems, [], 'Personal data in a public repo; use placeholders, $HOME or globs.')
+
+    def test_worktree_pruning_counts_each_repository_once(self):
+        root = self.home / 'sources'
+        repo = root / 'owner/repo'
+        repo.mkdir(parents=True)
+        git = ['git', '-c', 'user.name=t', '-c', 'user.email=t@example.com', '-C', str(repo)]
+        subprocess.run(git + ['init', '-q'], check=True)
+        subprocess.run(git + ['commit', '-q', '--allow-empty', '-m', 'init'], check=True)
+        subprocess.run(git + ['worktree', 'add', '-q', str(root / 'owner/repo.feature')], check=True)
+        lines, warnings = maintain.git_worktrees([root], dry_run=True)
+        self.assertIn('Scanned 1 repo(s)', lines[0])
+        self.assertEqual(lines[1:], ['- `repo`: would prune 0, 1 linked worktree(s) remain'])
+        self.assertEqual(warnings, [])
+
+    def test_systemd_quote_survives_specifiers(self):
+        self.assertEqual(maintain.systemd_quote('a b%h$X"\\'), '"a b%%h$$X\\"\\\\"')
+
+    def test_escaped_windows_git_include_migrates(self):
+        text = '[include]\n\tpath = "C:\\\\src\\\\pysche\\\\git\\\\.gitconfig"\n[user]\n'
+        self.assertEqual(install.remove_legacy(text, 'git/.gitconfig', 'git'), '[user]\n')
 
     def test_xdg_only_git_config_stays_authoritative(self):
         path = self.write('.config/git/config', '[pull]\n ff = false\n')
@@ -170,7 +266,8 @@ class InstallerTests(unittest.TestCase):
 
     @unittest.skipIf(os.name == 'nt', 'Unix legacy installation')
     def test_legacy_source_lines_and_links_migrate(self):
-        old = ROOT.parent / 'pysche'
+        # A checkout under the old name, moved away from this one's directory.
+        old = Path(self.temp.name) / 'old sources' / 'pysche'
         self.write('.bashrc', f'# Pysche Tools\nsource {old}/bash/.bashrc\nexport KEEP_ME=yes\n')
         self.write('.gitconfig', f'[include]\n    path = {old}/git/.gitconfig\n[user]\n name = Kept\n')
         (self.home / '.config').mkdir()

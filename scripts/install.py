@@ -71,14 +71,24 @@ def legacy_paths(relative):
     return {str(ROOT / relative), str(ROOT.parent / 'pysche' / relative)}
 
 
+def is_legacy(path, relative):
+    # Any checkout of this repo under its old or new name, wherever it was moved from.
+    path = str(path).replace('\\', '/')
+    return path in legacy_paths(relative) or bool(re.search(r'/(?:pysche|psyche)/' + re.escape(relative) + '$', path))
+
+
 def remove_legacy(text, relative, kind):
-    for source in legacy_paths(relative):
-        if kind == 'git':
-            pattern = r'^\[include\]\n[ \t]*path[ \t]*=[ \t]*(?:' + re.escape(source) + '|' + re.escape(json.dumps(source)) + r')[ \t]*\n'
-        else:
-            command = 'source-file' if kind == 'tmux' else '(?:source|\\.)'
-            pattern = r'^' + command + r'\s+(?:' + re.escape(source) + '|' + re.escape(shlex.quote(source)) + r')[ \t]*\n'
-        text = re.sub(pattern, '', text, flags=re.M)
+    # A quoted Windows path in .gitconfig escapes each backslash.
+    separator = r'(?:/|\\{1,2})'
+    tail = separator + '(?:pysche|psyche)' + separator + re.escape(relative).replace('/', separator)
+    # The old installer wrote paths unquoted; the line-end anchor bounds them.
+    quoted = '(?:' + r'[^\'"\n]*' + tail + "|'[^'\\n]*" + tail + "'|\"[^\"\\n]*" + tail + '")'
+    if kind == 'git':
+        pattern = r'^\[include\]\n[ \t]*path[ \t]*=[ \t]*' + quoted + r'[ \t]*\n'
+    else:
+        command = 'source-file' if kind == 'tmux' else '(?:source|\\.)'
+        pattern = r'^' + command + r'\s+' + quoted + r'[ \t]*\n'
+    text = re.sub(pattern, '', text, flags=re.M)
     return re.sub(r'^# Pysche (?:Tools(?: \(zsh\))?|Tmux)\n', '', text, flags=re.M)
 
 
@@ -93,6 +103,8 @@ def make_plan(args):
     bundle = config / 'psyche'
     codex = location(args.codex_home, 'CODEX_HOME', home / '.codex')
     claude = location(args.claude_home, 'CLAUDE_CONFIG_DIR', home / '.claude')
+    gemini = location(args.gemini_home, 'GEMINI_HOME', home / '.gemini')
+    agents = location(args.agents_home, 'AGENTS_HOME', home / '.agents')
     zsh_dir = location(args.zsh_dir, 'ZDOTDIR', home)
     state = home / '.local/state/psyche'
     plan = {}
@@ -104,7 +116,7 @@ def make_plan(args):
             snippets.append(f'## {path}\n\n```text\n{body.rstrip()}\n```\n')
 
     def known_link(path, relative):
-        return path.is_symlink() and relative and str(absolute(path.parent / os.readlink(path))) in legacy_paths(relative)
+        return path.is_symlink() and relative and is_legacy(absolute(path.parent / os.readlink(path)), relative)
 
     def unchanged_install(path):
         if not path.is_file():
@@ -120,7 +132,7 @@ def make_plan(args):
         # Don't follow user symlinks and accidentally edit a different repository.
         if path.is_symlink():
             target = absolute(path.parent / os.readlink(path))
-            if legacy is None or str(target) not in legacy_paths(legacy):
+            if legacy is None or not is_legacy(target, legacy):
                 raise ValueError(f'{path}: unrelated symlink; manage this file separately')
         elif path.exists() and not path.is_file():
             raise ValueError(f'{path}: expected a file')
@@ -184,7 +196,7 @@ def make_plan(args):
         git_config = location(None, 'GIT_CONFIG_GLOBAL', git_default)
         merge(git_config, body, 'git/.gitconfig', 'git')
         old_ignore = home / '.gitignore_global'
-        if not args.manual and old_ignore.is_symlink() and str(absolute(old_ignore.parent / os.readlink(old_ignore))) in legacy_paths('git/.gitignore_global'):
+        if not args.manual and old_ignore.is_symlink() and is_legacy(absolute(old_ignore.parent / os.readlink(old_ignore)), 'git/.gitignore_global'):
             copy('git/.gitignore_global', old_ignore)
     if 'prompt' in components:
         prompt = location(None, 'STARSHIP_CONFIG', config / 'starship.toml')
@@ -203,6 +215,7 @@ def make_plan(args):
         if not target.exists():
             target = config / 'ghostty/config'
         merge(target, (ROOT / 'ghostty/config').read_text(encoding='utf-8'))
+        merge(config / 'kitty/kitty.conf', (ROOT / 'kitty/kitty.conf').read_text(encoding='utf-8'))
     if 'tmux' in components:
         if os.name == 'nt':
             raise ValueError('tmux is supported in Linux/WSL, not native Windows')
@@ -214,6 +227,19 @@ def make_plan(args):
         preferences = (ROOT / 'ai/preferences.md').read_text(encoding='utf-8')
         merge(codex / 'AGENTS.md', preferences, markdown=True)
         merge(claude / 'CLAUDE.md', preferences, markdown=True)
+        merge(gemini / 'GEMINI.md', preferences, markdown=True)
+        # Agent Skills standard: Claude Code, Codex (~/.agents) and Gemini CLI.
+        skill_homes = [claude / 'skills', agents / 'skills', gemini / 'skills']
+        for skill in sorted((ROOT / 'ai/skills').glob('*/SKILL.md')):
+            relative = skill.relative_to(ROOT).as_posix()
+            if args.manual:
+                copy(relative)
+                continue
+            for skills in skill_homes:
+                copy(relative, skills / skill.parent.name / 'SKILL.md')
+        if args.manual:
+            homes = ', '.join(map(str, skill_homes))
+            snippets.append(f'## Agent skills\n\nCopy the folders under {bundle / "ai/skills"} into {homes}.\n')
     if snippets:
         guide = bundle / 'INTEGRATION.md'
         add(guide, ('# Manual integration\n\nExisting files were kept. Add the relevant loader where it fits your\nstartup order, or use --adopt-shell for a backed-up prepend. Inspect overlapping\nalias/function names before adopting; arbitrary shell programs cannot be merged\nsemantically. Local settings below a loader normally override Psyche defaults.\n\n'
@@ -286,6 +312,8 @@ def main():
     parser.add_argument('--config-home')
     parser.add_argument('--codex-home')
     parser.add_argument('--claude-home')
+    parser.add_argument('--gemini-home')
+    parser.add_argument('--agents-home', help='shared Agent Skills home used by Codex (default ~/.agents)')
     parser.add_argument('--zsh-dir')
     parser.add_argument('--powershell-profile', help='CurrentUserAllHosts profile path from PowerShell')
     parser.add_argument('--restore', metavar='BACKUP_DIRECTORY')

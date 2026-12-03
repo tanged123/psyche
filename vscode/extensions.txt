@@ -1,0 +1,13 @@
+# Review-focused extensions; install with: grep -v '^#' vscode/extensions.txt | xargs -n1 code --install-extension
+github.vscode-pull-request-github
+eamodio.gitlens
+ms-vscode.cpptools-extension-pack
+rust-lang.rust-analyzer
+vadimcn.vscode-lldb
+jnoortheen.nix-ide
+mkhl.direnv
+tamasfe.even-better-toml
+pomdtr.excalidraw-editor
+bierner.markdown-mermaid
+james-yu.latex-workshop
+anthropic.claude-code

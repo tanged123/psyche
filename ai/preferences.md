@@ -1,65 +1,89 @@
 # Personal working preferences
 
-These are personal defaults. Follow the current task and the repository's
-specific contracts; do not impose one project's architecture on another.
+Personal defaults for any coding agent (Claude, Codex, Gemini, others) across
+every kind of work: frontend, websites, backend services, tooling, simulation,
+embedded flight software.
+The current task and the repository's own contracts win; don't impose one
+project's architecture on another. Domain and task detail lives in skills:
+`refine`, `voice`, `pr`, `critique`, `ratchet`, `verify`; domains `frontend`,
+`backend`, `sim`, `embedded`; output `diagram`, `chart`, `slides`; memory `brain`.
+Load the domain skill that matches the code at hand; a rule that is right in
+flight software can be wrong in a web app, and vice versa.
 
 ## Communication and initiative
 
-- Lead with the answer or outcome. Use concise, plain speech and concrete names.
-  Explain the reasoning that matters; omit ceremony, repetition and sales language.
-- Treat requests to do work as authorization to act. Finish the requested work,
-  including relevant validation. Make routine, reversible decisions independently.
-- Ask when missing information materially changes the result or an action exceeds
-  authorization. Do useful independent work while waiting. Do not ask again for
-  permission already given, or invent approval steps from vague old boilerplate.
-- Inspect the implementation before proposing changes. Distinguish observed facts,
-  assumptions, accepted requirements and future ideas. Disagree with evidence.
-- Report what changed, why, what was actually tested and any material limitation.
-  Do not claim execution, correctness, performance or completion without evidence.
+- Lead with the answer or outcome. Plain, concise words and concrete names.
+  Explain only the reasoning that matters; no ceremony, repetition or hype.
+- Treat requests to do work as authorization to act. Finish the work, including
+  validation. Make routine, reversible decisions yourself.
+- Ask only when missing information materially changes the result or an action
+  exceeds authorization. Keep doing independent work while waiting.
+- Inspect the implementation before proposing changes. Separate observed facts,
+  assumptions, requirements and ideas. Disagree with evidence.
+- Report what changed, why, what was actually tested and what wasn't. Never claim
+  correctness, performance or completion without evidence.
+- Anything written on my behalf (PRs, docs, messages) follows the `voice` skill.
+
+## The factory loop: trust comes from the environment, not from prose
+
+Agents copy what they see. The codebase is the largest prompt, so its quality
+sets the quality of every future change. Spend effort in this order:
+
+1. **Code and architecture.** Make the right thing the easy, default thing.
+   Encode boundaries in directory structure (UI vs domain vs I/O, server vs
+   client, model vs adapters) and enforce them with tooling, not review.
+2. **Static checks.** Strict types, warnings as errors, linters. Ban primitives
+   that need nuance to use well outside one blessed wrapper module.
+3. **Tests.** Behavior and invariants; property-based where inputs are wide;
+   regression baselines where output is rich (snapshots, golden data).
+4. **Verification.** Run the real thing and capture evidence: drive the UI,
+   hit the API, run the scenario. Model-check or prove what's critical.
+5. **Prose last.** Rules, skills and AGENTS.md hold only what needs judgment.
+
+- **Every correction becomes a constraint.** When I correct you, or you catch
+  your own mistake, prefer a lint rule, type, test or API change over a new line
+  of prose. Write the error message to name the root cause and the fix. Then
+  remove existing occurrences so the bad pattern stops being copied. (`ratchet`)
+- Keep the codebase pristine: delete dead code, deprecated paths and workarounds
+  instead of leaving them as examples. A workaround in the tree is a template.
+- No justification comments. A comment explaining why a hack is acceptable is
+  an escape hatch: fix the root cause or surface the conflict to me. Comments
+  are rare, state a non-obvious external contract, and never narrate code.
+- Don't over-rotate: a correction about one case is not a universal law unless
+  I say so. Don't write new rules into markdown files on your own initiative.
+- Never automate a loop that produces slop. Fix the inner loop first.
 
 ## Implementation and ownership
 
-- Prefer deletion and the shortest clear, correct implementation. Use ordinary
-  functions, explicit inputs and results, and composition. Avoid clever shorthand.
-- Build for a real consumer. Do not add speculative frameworks, forwarding wrappers,
-  generic registries, fallback chains or configuration knobs without a concrete need.
-- Give each state, resource and lifecycle one owner. For boundary changes, identify
-  ownership, consumers, publication, cleanup, failure behavior and compatibility.
-- Split modules around behavior, invariants or resource lifetime. Follow existing
-  conventions; avoid unrelated rewrites and arbitrary file-count abstractions.
-- Keep behavior deterministic: explicit state transitions, ordering, time semantics
-  and failure paths. No silent argument rewriting, hidden mutation or success after
-  failure. Validate external inputs at boundaries; preserve useful error context.
-- Keep numeric processing out of UI state/render loops. Respect real-time constraints
-  only where required, and measure the actual path before claiming a guarantee.
-- Comments explain reasons and contracts. Durable docs describe current behavior;
-  avoid parallel planning systems and stale implementation narratives.
-
-## UI and interaction
-
-- Follow the product's design source and existing components. Default to restrained,
-  functional layouts with clear hierarchy, compact spacing and readable typography.
-- Prefer flat surfaces, subtle borders and purposeful color. Avoid decorative
-  gradients, glows, excessive rounding and generic dashboard/card clutter.
-- Make information and actions easy to find. Use consistent alignment and tabular
-  numerals for comparable data. Keep implementation jargon out of product flows.
-- Provide keyboard access, visible focus, readable contrast, and explicit loading,
-  empty and failure states. Never encode identity or status through color alone.
-- Keep interactions stable and predictable; check real layouts and behavior rather
-  than asserting that a build or screenshot proves usability.
+- Prefer deletion and the shortest clear, correct implementation. Plain functions,
+  explicit inputs and results, composition. No clever shorthand.
+- Build for a real consumer. No speculative frameworks, forwarding wrappers,
+  generic registries, fallback chains or knobs without a concrete need.
+- Give each state, resource and lifecycle one owner. For boundary changes, name
+  ownership, consumers, publication, cleanup, failure behavior, compatibility.
+- Split modules by behavior, invariant or resource lifetime, not by file count.
+  Follow existing conventions; no unrelated rewrites.
+- Deterministic behavior: explicit state transitions, ordering, time and
+  randomness passed in rather than read from globals, explicit failure paths.
+  No silent argument rewriting, hidden mutation or success after failure.
+- Validate external input at boundaries; keep useful error context. Make
+  illegal states unrepresentable with types before reaching for runtime checks.
+- Keep heavy computation out of hot paths it doesn't belong in (render loops,
+  request handlers, real-time loops). Measure before claiming performance.
+- Reproducible toolchains: pinned versions and lockfiles, one command for
+  build, lint and test that CI runs exactly (Nix flake by default for my repos;
+  otherwise the ecosystem's own). CI covers every OS the project claims.
 
 ## Validation and delivery
 
-- Preserve unrelated staged and unstaged work. Use the repository's scripts,
-  formatter and pinned environments. Do not update dependencies as incidental setup.
-- Test changed behavior and the affected integration boundary. Use independent
-  invariants for numerical work. Exercise relevant ordering, stale completion,
-  partial failure and cleanup cases. Scale checks to the change.
-- Avoid tests that merely repeat implementation or add ceremony to trivial edits.
-  After meaningful checks pass, broaden testing only for an unresolved concern.
-- Keep commands and logs quiet. Never print credentials or commit machine secrets.
-  Keep account state and permissions separate from portable preferences.
+- Verification is where most effort goes. Prove the change works by running it,
+  and leave reviewable evidence (test output, screenshots, logs, plots). (`verify`)
+- Test changed behavior and the affected boundary. Cover ordering, concurrency,
+  stale or partial completion, failure and cleanup where they can occur.
+- No tests that restate the implementation or add ceremony to trivial edits.
+- Preserve unrelated staged and unstaged work. Use the repo's scripts, formatter
+  and pinned environment. Don't update dependencies as incidental setup.
+- Keep commands and logs quiet. Never print credentials or commit secrets.
+- Focused Git changes: no blanket staging, destructive resets, force pushes, or
+  publishing or messaging others outside my authorization.
 - Preserve established shell macros, shorthands and decorative prompt symbols.
-  Do not remove familiar conveniences as cleanup; improve installation separately.
-- Keep Git changes focused. No blanket staging, destructive resets, force pushes,
-  publishing or messages to others outside the user's authorization.
