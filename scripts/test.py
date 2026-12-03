@@ -14,6 +14,7 @@ import unittest
 from unittest import mock
 
 import install
+import maintain
 import tools
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -60,13 +61,15 @@ class InstallerTests(unittest.TestCase):
 
     def test_manual_mode_keeps_all_user_configs(self):
         paths = {'.gitconfig': '[user]\n name = Mine\n', '.codex/AGENTS.md': 'My rules\n',
-                 '.config/starship.toml': 'add_newline = false\n'}
+                 '.config/starship.toml': 'add_newline = false\n', '.claude/skills/voice/SKILL.md': 'My voice\n'}
         for path, content in paths.items():
             self.write(path, content)
         self.run_install('--manual')
         for path, content in paths.items():
             self.assertEqual((self.home / path).read_text(encoding='utf-8'), content)
         self.assertFalse(self.profile.exists())
+        self.assertFalse((self.home / '.gemini/skills').exists())
+        self.assertTrue((self.home / '.config/psyche/ai/skills/voice/SKILL.md').exists())
 
     def test_custom_prompt_and_later_edits_are_preserved(self):
         path = self.write('.config/starship.toml', 'add_newline = false\n')
@@ -146,7 +149,10 @@ class InstallerTests(unittest.TestCase):
         for skill in (ROOT / 'ai/skills').glob('*/SKILL.md'):
             head = skill.read_text(encoding='utf-8').split('---')[1]
             self.assertIn(f'name: {skill.parent.name}\n', head)
-            self.assertRegex(head, r'\ndescription: .{40,1024}\n')
+            description = re.search(r'\ndescription: (.*)\n', head).group(1)
+            if not description.startswith('"'):
+                self.assertNotRegex(description, r': | #', f'{skill}: quote a description containing ": " or " #"; plain YAML scalars end there')
+            self.assertTrue(40 <= len(description.strip('"')) <= 1024, skill)
 
     def test_maintenance_dry_run_reports_without_changes(self):
         vault = self.home / 'vault'
@@ -158,6 +164,7 @@ class InstallerTests(unittest.TestCase):
         self.assertIn(result.returncode, (0, 1), result.stderr)
         reports = list(vault.glob('Areas/Machines/*/*.md'))
         self.assertEqual(len(reports), 1)
+        self.assertTrue(reports[0].name.endswith('-dry-run.md'), 'previews must not replace a real report')
         text = reports[0].read_text(encoding='utf-8')
         for heading in ['## Storage', '## Nix garbage collection', '## Git worktrees', 'status: ']:
             self.assertIn(heading, text)
@@ -168,7 +175,7 @@ class InstallerTests(unittest.TestCase):
         accounts) go one per line in the untracked ~/.config/psyche/private-terms."""
         patterns = {
             'email address': r'[A-Za-z0-9._%+-]+@(?!example\.|users\.noreply\.github\.com|noreply\.)[A-Za-z0-9-]+\.[A-Za-z0-9.-]*[A-Za-z]{2,}',
-            'home path': r'(?:/Users/|/home/|[A-Z]:\\\\Users\\\\)(?!runner\b)[A-Za-z][\w.-]+',
+            'home path': r'(?:/Users/|/home/|[A-Z]:\\{1,2}Users\\{1,2})(?!runner\b)[A-Za-z][\w.-]+',
             'cloud account path': r'GoogleDrive-[\w.+-]+@',
             'token': r'\b(?:ghp_|github_pat_|gho_|sk-ant-|AKIA)[A-Za-z0-9_]{12,}',
         }
@@ -177,9 +184,14 @@ class InstallerTests(unittest.TestCase):
                  if t.strip() and not t.startswith('#')] if private.is_file() else []
         allowed = ['git@github.com', 'noreply@anthropic.com']
         problems = []
-        for path in sorted(ROOT.rglob('*')):
-            parts = path.relative_to(ROOT).parts
-            if not path.is_file() or parts[0] in ('.git', 'result', '.direnv') or path.name == 'flake.lock':
+        # Tracked files in a checkout; the Nix sandbox copy has no .git and holds only tracked files.
+        if (ROOT / '.git').exists():
+            listed = subprocess.run(['git', '-C', str(ROOT), 'ls-files', '-z'], capture_output=True, text=True, check=True)
+            files = [ROOT / name for name in listed.stdout.split('\0') if name]
+        else:
+            files = [p for p in ROOT.rglob('*') if p.is_file()]
+        for path in sorted(files):
+            if not path.is_file() or path.name == 'flake.lock':
                 continue
             text = path.read_text(encoding='utf-8', errors='ignore')
             for allow in allowed:
@@ -191,6 +203,26 @@ class InstallerTests(unittest.TestCase):
             problems += [f'{path.relative_to(ROOT)}: private term #{i + 1}'
                          for i, term in enumerate(terms) if term.lower() in lowered]
         self.assertEqual(problems, [], 'Personal data in a public repo; use placeholders, $HOME or globs.')
+
+    def test_worktree_pruning_counts_each_repository_once(self):
+        root = self.home / 'sources'
+        repo = root / 'owner/repo'
+        repo.mkdir(parents=True)
+        git = ['git', '-c', 'user.name=t', '-c', 'user.email=t@example.com', '-C', str(repo)]
+        subprocess.run(git + ['init', '-q'], check=True)
+        subprocess.run(git + ['commit', '-q', '--allow-empty', '-m', 'init'], check=True)
+        subprocess.run(git + ['worktree', 'add', '-q', str(root / 'owner/repo.feature')], check=True)
+        lines, warnings = maintain.git_worktrees([root], dry_run=True)
+        self.assertIn('Scanned 1 repo(s)', lines[0])
+        self.assertEqual(lines[1:], ['- `repo`: would prune 0, 1 linked worktree(s) remain'])
+        self.assertEqual(warnings, [])
+
+    def test_systemd_quote_survives_specifiers(self):
+        self.assertEqual(maintain.systemd_quote('a b%h$X"\\'), '"a b%%h$$X\\"\\\\"')
+
+    def test_escaped_windows_git_include_migrates(self):
+        text = '[include]\n\tpath = "C:\\\\src\\\\pysche\\\\git\\\\.gitconfig"\n[user]\n'
+        self.assertEqual(install.remove_legacy(text, 'git/.gitconfig', 'git'), '[user]\n')
 
     def test_xdg_only_git_config_stays_authoritative(self):
         path = self.write('.config/git/config', '[pull]\n ff = false\n')

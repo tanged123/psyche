@@ -3,7 +3,9 @@
 
 Idempotent: each server is removed and re-added at user scope. Tokens are never
 written to config: servers read them from environment variables at launch, or
-authenticate with OAuth in the browser.
+authenticate with OAuth in the browser. Registration runs with every token
+variable unset, so a CLI that expands variables when saving settings cannot
+persist a token value.
 """
 import argparse
 import json
@@ -49,12 +51,14 @@ def main():
     parser.add_argument('--dry-run', action='store_true')
     args = parser.parse_args()
     failed = False
-    for name, url, token_env in servers():
+    specs = list(servers())
+    env = {k: v for k, v in os.environ.items() if k not in {token for _, _, token in specs if token}}
+    for name, url, token_env in specs:
         for command, required in commands(name, url, token_env):
             if args.dry_run:
                 print('Would run: ' + ' '.join(command))
                 continue
-            result = subprocess.run(command, capture_output=True, text=True)
+            result = subprocess.run(command, capture_output=True, text=True, env=env)
             if required and result.returncode != 0:
                 failed = True
                 print(f'Failed: {" ".join(command[:4])} ...\n{result.stderr.strip()}', file=sys.stderr)

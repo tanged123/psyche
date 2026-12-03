@@ -5,8 +5,8 @@ One paragraph: what this repo does and who consumes it.
 ## Commands
 
 Everything runs inside the pinned environment (`nix develop`, or direnv) on
-Linux, macOS and WSL. Native Windows, if supported, uses CHANGE ME and is
-covered by CI.
+Linux, macOS and WSL. If native Windows is supported, document its command
+here and add a Windows job to CI.
 
 | Task | Command |
 | --- | --- |

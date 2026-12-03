@@ -33,13 +33,24 @@
           nix-direnv
           tmux
         ];
+        # Nixpkgs ships no Chrome for Puppeteer on macOS; use the installed browser.
+        mermaid =
+          if pkgs.stdenv.isDarwin then
+            pkgs.writeShellScriptBin "mmdc" ''
+              : "''${PUPPETEER_EXECUTABLE_PATH:=/Applications/Google Chrome.app/Contents/MacOS/Google Chrome}"
+              [ -x "$PUPPETEER_EXECUTABLE_PATH" ] || { echo "mmdc: install Google Chrome or set PUPPETEER_EXECUTABLE_PATH" >&2; exit 1; }
+              export PUPPETEER_EXECUTABLE_PATH
+              exec ${pkgs.mermaid-cli}/bin/mmdc "$@"
+            ''
+          else
+            pkgs.mermaid-cli;
         # CLIs agents drive: GitHub/CI, MCP server runtimes, diagrams, formatting.
         agent = with pkgs; [
           gh
           nodejs
           uv
           shellcheck
-          mermaid-cli
+          mermaid
           nixfmt
         ];
       in

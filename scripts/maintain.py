@@ -11,6 +11,7 @@ import glob
 import os
 from pathlib import Path
 import platform
+import plistlib
 import re
 import shutil
 import socket
@@ -20,6 +21,10 @@ import sys
 ROOT = Path(__file__).resolve().parent.parent
 LOW_DISK_FRACTION = 0.15
 LABEL = 'com.psyche.maintain'
+# Scheduled jobs don't inherit the login shell's PATH; Nix profiles first.
+NIX_PATH = ['~/.nix-profile/bin', '~/.local/state/nix/profiles/profile/bin',
+            '/nix/var/nix/profiles/default/bin', '/run/current-system/sw/bin']
+SYSTEM_PATH = ['/usr/local/bin', '/usr/bin', '/bin', '/usr/sbin', '/sbin']
 
 
 def run(command, timeout=600):
@@ -86,24 +91,34 @@ def disk_health():
                 warnings.append(f'Disk {name} SMART status: {status.strip()}.')
     elif system == 'Linux':
         code, out = run(['smartctl', '--scan'])
-        devices = [line.split()[0] for line in out.splitlines() if line.startswith('/dev/')] if code == 0 else []
-        for device in devices:
-            code, out = run(['smartctl', '-H', device])
+        # Records look like `/dev/sda -d scsi # comment`; keep the device type.
+        devices = [line.split('#')[0].split() for line in out.splitlines() if line.startswith('/dev/')] if code == 0 else []
+        for device, *selector in devices:
+            code, out = run(['smartctl', '-H', *selector, device])
             match = re.search(r'(?:overall-health.*?|SMART Health Status):\s*(\S+)', out)
-            status = match.group(1) if match else 'unknown (smartctl may need root)'
-            lines.append(f'- `{device}`: {status}')
-            if match and status not in ('PASSED', 'OK'):
-                warnings.append(f'Disk {device} health: {status}.')
+            if not match:
+                reason = out.splitlines()[-1] if out else f'exit {code}'
+                lines.append(f'- `{device}`: probe failed ({reason}; smartctl may need root)')
+                warnings.append(f'Disk {device} health could not be read.')
+                continue
+            lines.append(f'- `{device}`: {match.group(1)}')
+            if match.group(1) not in ('PASSED', 'OK'):
+                warnings.append(f'Disk {device} health: {match.group(1)}.')
         if not devices:
             lines.append('- smartctl unavailable or no devices visible; install smartmontools for SMART data.')
     elif system == 'Windows':
         code, out = run(['powershell', '-NoProfile', '-Command',
                          'Get-PhysicalDisk | ForEach-Object { "$($_.FriendlyName)|$($_.HealthStatus)" }'])
-        for line in out.splitlines():
-            name, _, status = line.partition('|')
-            lines.append(f'- {name.strip()}: {status.strip()}')
-            if status.strip() and status.strip() != 'Healthy':
-                warnings.append(f'Disk {name.strip()} health: {status.strip()}.')
+        if code != 0:
+            lines.append(f'- Get-PhysicalDisk failed (exit {code}).')
+            warnings.append('Disk health could not be read.')
+        for name, _, status in (line.partition('|') for line in out.splitlines() if code == 0):
+            name, status = name.strip(), status.strip()
+            if not (name and status):
+                continue
+            lines.append(f'- {name}: {status}')
+            if status != 'Healthy':
+                warnings.append(f'Disk {name} health: {status}.')
     return lines or ['- No disk health source available.'], warnings
 
 
@@ -118,8 +133,10 @@ def battery():
     elif system == 'Linux':
         for supply in glob.glob('/sys/class/power_supply/BAT*'):
             def read(name):
-                path = Path(supply) / name
-                return path.read_text().strip() if path.exists() else None
+                try:
+                    return (Path(supply) / name).read_text().strip()
+                except OSError:
+                    return None
             full, design = read('energy_full') or read('charge_full'), read('energy_full_design') or read('charge_full_design')
             lines = [f'- Cycle count: {read("cycle_count")}'] if read('cycle_count') else []
             if full and design:
@@ -144,22 +161,31 @@ def git_worktrees(roots, dry_run):
     """Prune worktree metadata whose directories are gone. Never deletes a worktree directory."""
     if not shutil.which('git'):
         return ['- Git not installed; skipped.'], []
-    repos = []
+    # Linked worktrees sit beside their main checkout; key each repo by its common Git dir.
+    repos = {}
     for root in roots:
         root = Path(root).expanduser()
         if root.is_dir():
-            repos += sorted({p.parent for p in root.glob('*/.git')} | {p.parent for p in root.glob('*/*/.git')})
-    lines = []
-    for repo in repos:
-        command = ['git', '-C', str(repo), 'worktree', 'prune', '--verbose'] + (['--dry-run'] if dry_run else [])
-        code, out = run(command)
+            for checkout in sorted({p.parent for p in root.glob('*/.git')} | {p.parent for p in root.glob('*/*/.git')}):
+                code, common = run(['git', '-C', str(checkout), 'rev-parse', '--path-format=absolute', '--git-common-dir'])
+                if code == 0:
+                    repos.setdefault(common, checkout)
+    lines, warnings = [], []
+    for common, checkout in sorted(repos.items()):
+        name = Path(common).parent.name if Path(common).name == '.git' else checkout.name
+        code, out = run(['git', '-C', str(checkout), 'worktree', 'prune', '--verbose'] + (['--dry-run'] if dry_run else []))
+        if code != 0:
+            lines.append(f'- `{name}`: prune failed (exit {code}): {out.splitlines()[-1] if out else ""}')
+            warnings.append(f'Worktree prune failed in {name}.')
+            continue
         pruned = [line for line in out.splitlines() if line.strip()]
-        _, listing = run(['git', '-C', str(repo), 'worktree', 'list', '--porcelain'])
-        extra = max(listing.count('worktree ') - 1, 0)
-        if pruned or extra:
+        code, listing = run(['git', '-C', str(checkout), 'worktree', 'list', '--porcelain'])
+        linked = max(sum(line.startswith('worktree ') for line in listing.splitlines()) - 1, 0) if code == 0 else None
+        if pruned or linked != 0:
             verb = 'would prune' if dry_run else 'pruned'
-            lines.append(f'- `{repo.name}`: {verb} {len(pruned)}, {extra} linked worktree(s) remain')
-    return [f'- Scanned {len(repos)} repo(s) under {", ".join(map(str, roots))}.'] + lines, []
+            remain = 'unknown (list failed)' if linked is None else linked
+            lines.append(f'- `{name}`: {verb} {len(pruned)}, {remain} linked worktree(s) remain')
+    return [f'- Scanned {len(repos)} repo(s) under {", ".join(map(str, roots))}.'] + lines, warnings
 
 
 def report(args):
@@ -190,47 +216,64 @@ def report(args):
     return host, now, body, warnings
 
 
-def write_reports(host, now, body, vault):
-    paths = [Path.home() / '.local/state/psyche/reports' / f'{now:%Y-%m-%d}-{host}.md']
+def write_reports(host, now, body, vault, dry_run):
+    """Write the report locally and to the vault; False if a requested vault is missing."""
+    # Previews get their own name so they never replace a real run's record.
+    suffix = '-dry-run' if dry_run else ''
+    paths = [Path.home() / '.local/state/psyche/reports' / f'{now:%Y-%m-%d}-{host}{suffix}.md']
     if vault and vault.is_dir():
-        paths.append(vault / 'Areas/Machines' / host / f'{now:%Y-%m-%d}.md')
+        paths.append(vault / 'Areas/Machines' / host / f'{now:%Y-%m-%d}{suffix}.md')
     for path in paths:
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(body, encoding='utf-8')
         print(f'Report: {path}')
-    if len(paths) == 1:
+    if vault and not vault.is_dir():
+        print(f'Vault {vault} is not a directory; report written locally only.', file=sys.stderr)
+        return False
+    if not vault:
         print('Vault not found; set PSYCHE_BRAIN or pass --vault to also write there.', file=sys.stderr)
+    return True
+
+
+def systemd_quote(value):
+    """One ExecStart/Environment word, passed through systemd's quoting and % and $ expansion unchanged."""
+    escaped = value.replace('\\', '\\\\').replace('"', '\\"').replace('%', '%%').replace('$', '$$')
+    return f'"{escaped}"'
 
 
 def schedule(args):
-    """Register a weekly run with the OS scheduler (Sunday 10:00 local; catches up after sleep)."""
+    """Register a weekly run with the OS scheduler, Sunday 10:00 local.
+
+    launchd and systemd catch up after sleep; schtasks /Create cannot enable
+    StartWhenAvailable, so a missed Windows run waits for the next week.
+    """
     python, script = sys.executable, str(Path(__file__).resolve())
-    extra = ['--repos', *map(str, args.repos)] + (['--vault', str(args.vault)] if args.vault else [])
+    extra = ['--repos', *(str(r.expanduser().resolve()) for r in args.repos), '--nix-older-than', args.nix_older_than]
+    if args.vault:
+        extra += ['--vault', str(args.vault.expanduser().resolve())]
     system = platform.system()
+    homebrew = ['/opt/homebrew/bin'] if system == 'Darwin' else []
+    path_env = ':'.join([str(Path(p).expanduser()) for p in NIX_PATH] + homebrew + SYSTEM_PATH)
+    log = str(Path.home() / '.local/state/psyche/maintain.log')
     if system == 'Darwin':
-        path_env = ':'.join([str(Path.home() / '.nix-profile/bin'), '/nix/var/nix/profiles/default/bin',
-                             '/opt/homebrew/bin', '/usr/local/bin', '/usr/bin', '/bin', '/usr/sbin', '/sbin'])
-        argv = ''.join(f'<string>{a}</string>' for a in [python, script, *extra])
-        plist = f'''<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0"><dict>
-<key>Label</key><string>{LABEL}</string>
-<key>ProgramArguments</key><array>{argv}</array>
-<key>EnvironmentVariables</key><dict><key>PATH</key><string>{path_env}</string></dict>
-<key>StartCalendarInterval</key><dict><key>Weekday</key><integer>0</integer><key>Hour</key><integer>10</integer><key>Minute</key><integer>0</integer></dict>
-<key>StandardOutPath</key><string>{Path.home()}/.local/state/psyche/maintain.log</string>
-<key>StandardErrorPath</key><string>{Path.home()}/.local/state/psyche/maintain.log</string>
-</dict></plist>
-'''
+        plist = plistlib.dumps({
+            'Label': LABEL,
+            'ProgramArguments': [python, script, *extra],
+            'EnvironmentVariables': {'PATH': path_env},
+            'StartCalendarInterval': {'Weekday': 0, 'Hour': 10, 'Minute': 0},
+            'StandardOutPath': log,
+            'StandardErrorPath': log,
+        }).decode('utf-8')
         target = Path.home() / f'Library/LaunchAgents/{LABEL}.plist'
         commands = [['launchctl', 'bootout', f'gui/{os.getuid()}', str(target)],
                     ['launchctl', 'bootstrap', f'gui/{os.getuid()}', str(target)]]
         files = {target: plist}
     elif system == 'Linux':
         unit = Path.home() / '.config/systemd/user'
-        exec_line = ' '.join(f'"{a}"' for a in [python, script, *extra])
+        exec_line = ' '.join(systemd_quote(a) for a in [python, script, *extra])
         files = {
-            unit / 'psyche-maintain.service': f'[Unit]\nDescription=Psyche weekly maintenance\n\n[Service]\nType=oneshot\nExecStart={exec_line}\n',
+            unit / 'psyche-maintain.service': ('[Unit]\nDescription=Psyche weekly maintenance\n\n[Service]\nType=oneshot\n'
+                                               f'Environment={systemd_quote("PATH=" + path_env)}\nExecStart={exec_line}\n'),
             unit / 'psyche-maintain.timer': '[Unit]\nDescription=Weekly Psyche maintenance\n\n[Timer]\nOnCalendar=Sun 10:00\nPersistent=true\n\n[Install]\nWantedBy=timers.target\n',
         }
         commands = [['systemctl', '--user', 'daemon-reload'],
@@ -269,8 +312,8 @@ def main():
         schedule(args)
         return 0
     host, now, body, warnings = report(args)
-    write_reports(host, now, body, find_vault(args.vault))
-    return 1 if warnings else 0
+    written = write_reports(host, now, body, find_vault(args.vault), args.dry_run)
+    return 1 if warnings or not written else 0
 
 
 if __name__ == '__main__':

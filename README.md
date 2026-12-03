@@ -305,7 +305,7 @@ and re-adding so reruns are idempotent. No tokens are written to config:
 ## Repo template
 
 ```sh
-nix flake init -t ~/sources/tanged123/psyche#repo
+nix flake init -t github:tanged123/psyche#repo   # or path/to/your/checkout#repo
 ```
 
 Pinned toolchain via `nix develop`/direnv, git-hooks.nix (same hooks locally and in

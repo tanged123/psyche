@@ -78,7 +78,8 @@ def is_legacy(path, relative):
 
 
 def remove_legacy(text, relative, kind):
-    separator = r'[/\\]'
+    # A quoted Windows path in .gitconfig escapes each backslash.
+    separator = r'(?:/|\\{1,2})'
     tail = separator + '(?:pysche|psyche)' + separator + re.escape(relative).replace('/', separator)
     # The old installer wrote paths unquoted; the line-end anchor bounds them.
     quoted = '(?:' + r'[^\'"\n]*' + tail + "|'[^'\\n]*" + tail + "'|\"[^\"\\n]*" + tail + '")'
@@ -228,10 +229,17 @@ def make_plan(args):
         merge(claude / 'CLAUDE.md', preferences, markdown=True)
         merge(gemini / 'GEMINI.md', preferences, markdown=True)
         # Agent Skills standard: Claude Code, Codex (~/.agents) and Gemini CLI.
+        skill_homes = [claude / 'skills', agents / 'skills', gemini / 'skills']
         for skill in sorted((ROOT / 'ai/skills').glob('*/SKILL.md')):
             relative = skill.relative_to(ROOT).as_posix()
-            for skills in (claude / 'skills', agents / 'skills', gemini / 'skills'):
+            if args.manual:
+                copy(relative)
+                continue
+            for skills in skill_homes:
                 copy(relative, skills / skill.parent.name / 'SKILL.md')
+        if args.manual:
+            homes = ', '.join(map(str, skill_homes))
+            snippets.append(f'## Agent skills\n\nCopy the folders under {bundle / "ai/skills"} into {homes}.\n')
     if snippets:
         guide = bundle / 'INTEGRATION.md'
         add(guide, ('# Manual integration\n\nExisting files were kept. Add the relevant loader where it fits your\nstartup order, or use --adopt-shell for a backed-up prepend. Inspect overlapping\nalias/function names before adopting; arbitrary shell programs cannot be merged\nsemantically. Local settings below a loader normally override Psyche defaults.\n\n'

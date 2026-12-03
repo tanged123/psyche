@@ -1,6 +1,6 @@
 ---
 name: voice
-description: The user's personal writing voice (etang-voice). Use whenever drafting prose on the user's behalf or for others to read: PR descriptions, design docs, READMEs, commit messages, Slack or email drafts, review comments, summaries.
+description: "The user's personal writing voice (etang-voice). Use whenever drafting prose on the user's behalf or for others to read: PR descriptions, design docs, READMEs, commit messages, Slack or email drafts, review comments, summaries."
 ---
 
 # etang-voice

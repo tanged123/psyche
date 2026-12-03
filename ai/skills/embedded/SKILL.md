@@ -1,6 +1,6 @@
 ---
 name: embedded
-description: Rules for embedded and flight software (FSW) in Ada/SPARK, C, C++ and Rust: hard real-time, safety-critical, flight computers, RTOS tasks, drivers, cFS or F Prime components, fault management. Use when writing, reviewing or verifying code that runs on target hardware or must meet safety or certification standards.
+description: "Rules for embedded and flight software (FSW) in Ada/SPARK, C, C++ and Rust: hard real-time, safety-critical, flight computers, RTOS tasks, drivers, cFS or F Prime components, fault management. Use when writing, reviewing or verifying code that runs on target hardware or must meet safety or certification standards."
 ---
 
 # Embedded and flight software
