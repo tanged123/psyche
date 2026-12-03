@@ -74,3 +74,19 @@ if command -v entr >/dev/null 2>&1; then
         find . -name "$1" | entr -c "${@:2}"
     }
 fi
+
+# 9. Coding agents: give the GitHub MCP server a token from `gh` (keychain)
+# for the agent process only, instead of exporting it to every shell.
+_psyche_agent() {
+    local token="${GITHUB_MCP_TOKEN:-}"
+    if [ -z "$token" ] && command -v gh >/dev/null 2>&1; then
+        token="$(gh auth token 2>/dev/null)"
+    fi
+    GITHUB_MCP_TOKEN="$token" command "$@"
+}
+claude() { _psyche_agent claude "$@"; }
+codex() { _psyche_agent codex "$@"; }
+gemini() { _psyche_agent gemini "$@"; }
+
+# 10. Manual review: check out a PR (number or URL) and open it in VS Code.
+prr() { gh pr checkout "$@" && code . && gh pr view | head -20; }
