@@ -1,9 +1,14 @@
 # Personal working preferences
 
-Personal defaults for any coding agent (Claude, Codex, Gemini, others). The
-current task and the repository's own contracts win; don't impose one project's
-architecture on another. Task-specific detail lives in skills: `refine`, `voice`,
-`pr`, `critique`, `ratchet`, `verify`, `diagram`, `chart`, `slides`, `brain`.
+Personal defaults for any coding agent (Claude, Codex, Gemini, others) across
+every kind of work: frontend, websites, backend services, tooling, simulation,
+embedded flight software.
+The current task and the repository's own contracts win; don't impose one
+project's architecture on another. Domain and task detail lives in skills:
+`refine`, `voice`, `pr`, `critique`, `ratchet`, `verify`; domains `frontend`,
+`backend`, `sim`, `embedded`; output `diagram`, `chart`, `slides`; memory `brain`.
+Load the domain skill that matches the code at hand; a rule that is right in
+flight software can be wrong in a web app, and vice versa.
 
 ## Communication and initiative
 
@@ -25,18 +30,14 @@ Agents copy what they see. The codebase is the largest prompt, so its quality
 sets the quality of every future change. Spend effort in this order:
 
 1. **Code and architecture.** Make the right thing the easy, default thing.
-   Encode boundaries in directory structure (e.g. `core/` pure models vs
-   `io/` adapters vs `app/` wiring) and enforce them with build-system target
-   visibility (CMake targets, Cargo workspace crates), not review.
-2. **Static checks.** Strict types, warnings as errors, sanitizers, clang-tidy
-   and clippy. Ban primitives that need nuance to use well (raw `new`/`delete`,
-   raw threads, wall-clock reads, unseeded RNG, Rust `unsafe`) outside one
-   blessed module.
+   Encode boundaries in directory structure (UI vs domain vs I/O, server vs
+   client, model vs adapters) and enforce them with tooling, not review.
+2. **Static checks.** Strict types, warnings as errors, linters. Ban primitives
+   that need nuance to use well outside one blessed wrapper module.
 3. **Tests.** Behavior and invariants; property-based where inputs are wide;
-   golden-trajectory regression for simulation output.
-4. **Verification.** Run the real thing: closed-loop sims, Monte Carlo
-   dispersions, plots against references, state charts; model-check or prove
-   critical protocols and algorithms.
+   regression baselines where output is rich (snapshots, golden data).
+4. **Verification.** Run the real thing and capture evidence: drive the UI,
+   hit the API, run the scenario. Model-check or prove what's critical.
 5. **Prose last.** Rules, skills and AGENTS.md hold only what needs judgment.
 
 - **Every correction becomes a constraint.** When I correct you, or you catch
@@ -62,46 +63,23 @@ sets the quality of every future change. Spend effort in this order:
   ownership, consumers, publication, cleanup, failure behavior, compatibility.
 - Split modules by behavior, invariant or resource lifetime, not by file count.
   Follow existing conventions; no unrelated rewrites.
-- Deterministic behavior: explicit state transitions, ordering, time semantics and
-  failure paths. No silent argument rewriting, hidden mutation or success after
-  failure. Validate at boundaries; keep useful error context.
-- Make illegal states unrepresentable with types before reaching for checks.
-- Toolchains are pinned and reproducible (Nix flake + lockfile). `nix develop`
-  and `nix flake check` are the source of truth on Linux, macOS and WSL. Code
-  must also build natively on Windows (CMake presets / cargo) unless the repo
-  says otherwise; CI covers every OS the repo claims.
-
-## Simulation and numerics (C++ / Rust)
-
-- Determinism is a feature with tests. Same inputs, seed and build give
-  bit-identical outputs on a given platform. Fixed timestep; explicit
-  integration order; no dependence on hash-map iteration order, thread
-  scheduling or wall-clock time in the model core.
-- Randomness only through an explicitly seeded generator passed in, with
-  independent named streams per subsystem so adding one draw doesn't shift
-  every other sequence.
-- Floating point: no `-ffast-math`; control FMA contraction; parallel
-  reductions use a fixed order. Document where cross-platform bit-equality is
-  and isn't promised, and compare across platforms with tolerances.
-- Units and frames in the type system (strong types, `mp-units`, `uom`, or
-  newtypes); SI internally; frame and epoch named in identifiers
-  (`r_eci_m`, `q_body_from_ned`). Quaternion convention stated once per repo.
-- Separate model state, parameters and outputs. Models are pure step functions
-  `(state, input, dt) -> state'`; I/O, logging and visualization live outside.
-- Validate against independent references: analytic solutions, conservation
-  laws, a second integrator, published data. State tolerances and why.
-- Real-time and flight code: no allocation, locks, exceptions or unbounded
-  loops on the hot path; measure worst-case, not average, before claiming it.
-- C++: RAII, value semantics, `const` by default, no owning raw pointers, no
-  macros for logic. Rust: no `unwrap`/`expect` in library code, errors as
-  types, `unsafe` only behind a reviewed safe API.
+- Deterministic behavior: explicit state transitions, ordering, time and
+  randomness passed in rather than read from globals, explicit failure paths.
+  No silent argument rewriting, hidden mutation or success after failure.
+- Validate external input at boundaries; keep useful error context. Make
+  illegal states unrepresentable with types before reaching for runtime checks.
+- Keep heavy computation out of hot paths it doesn't belong in (render loops,
+  request handlers, real-time loops). Measure before claiming performance.
+- Reproducible toolchains: pinned versions and lockfiles, one command for
+  build, lint and test that CI runs exactly (Nix flake by default for my repos;
+  otherwise the ecosystem's own). CI covers every OS the project claims.
 
 ## Validation and delivery
 
 - Verification is where most effort goes. Prove the change works by running it,
-  and leave reviewable artifacts (test output, plots, logs, diagrams).
-- Test changed behavior and the affected boundary. Use independent invariants for
-  numerical work. Cover ordering, stale completion, partial failure and cleanup.
+  and leave reviewable evidence (test output, screenshots, logs, plots). (`verify`)
+- Test changed behavior and the affected boundary. Cover ordering, concurrency,
+  stale or partial completion, failure and cleanup where they can occur.
 - No tests that restate the implementation or add ceremony to trivial edits.
 - Preserve unrelated staged and unstaged work. Use the repo's scripts, formatter
   and pinned environment. Don't update dependencies as incidental setup.

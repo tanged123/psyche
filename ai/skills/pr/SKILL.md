@@ -36,7 +36,7 @@ files that matter most so reviewers know where to start.
 
 ## Evidence
 - Commands run and results (tests, `nix flake check`, benchmarks with numbers).
-- Verification artifacts: golden diffs, plots, Monte Carlo stats, state chart, coverage delta.
+- Verification artifacts: screenshots/video, request traces, golden diffs, plots, state chart, coverage delta.
 - What was NOT tested and why.
 
 ## Risk

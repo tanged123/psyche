@@ -261,9 +261,10 @@ recognizes the current checkout and its sibling named `pysche`.
 ## AI preferences and skills
 
 [ai/preferences.md](ai/preferences.md) holds the always-on defaults for any coding
-agent: communication, the factory loop (every correction becomes a deterministic
-check, after Lauren Tan's *All Code Is Slop (Except Mine)*), ownership, and
-C++/Rust deterministic simulation and numerics. The installer embeds it in managed
+agent, independent of domain: communication, the factory loop (every correction
+becomes a deterministic check, after Lauren Tan's *All Code Is Slop (Except
+Mine)*), ownership and validation. Domain rules live in skills, loaded only when
+they apply. The installer embeds it in managed
 blocks in `~/.claude/CLAUDE.md`, `~/.codex/AGENTS.md` and `~/.gemini/GEMINI.md`,
 keeping existing instructions outside the block. Codex's `AGENTS.override.md` takes
 precedence; the installer reports it without changing it.
@@ -278,7 +279,11 @@ copied to `~/.claude/skills`, `~/.agents/skills` (Codex) and `~/.gemini/skills`:
 | `pr` | Small, interpretable pull requests with evidence |
 | `critique` | Code review that ends in enforced checks |
 | `ratchet` | Turn a correction into a lint rule, type, test or boundary |
-| `verify` | Determinism, golden trajectories, dispersions, property tests, model checks |
+| `verify` | Run it and capture evidence; baselines, property tests, model checks |
+| `frontend` | UI and websites: design restraint, accessibility, client state |
+| `backend` | Services and data: contracts, idempotency, migrations, operability |
+| `sim` | Deterministic simulation and numerics: seeds, units, frames, references |
+| `embedded` | Flight/embedded software: Power of 10, Ada/SPARK, timing, FDIR, MC/DC |
 | `diagram` | Local Excalidraw (with LaTeX) or Mermaid diagrams |
 | `chart`, `slides` | Data visualization and presentation shorthand |
 | `brain` | The Obsidian vault as shared agent memory |

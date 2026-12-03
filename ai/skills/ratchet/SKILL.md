@@ -11,22 +11,24 @@ stays banned.
 
 ## Steps
 
-1. **Name the root cause.** Not "the agent called `std::chrono::system_clock`
-   in the model" but "model code can reach wall-clock time because sim time
-   isn't the only clock available". Fix the cause if it's an API or architecture
-   problem (pass a `SimClock`); that categorically removes the mistake.
+1. **Name the root cause.** Not "the agent added a `setTimeout`" but "UI code
+   patches an imperative/declarative mismatch with timers"; not "it called the
+   system clock in the model" but "model code can reach wall-clock time". Fix
+   the cause if it's an API or architecture problem (a declarative wrapper, a
+   `SimClock` parameter); that categorically removes the mistake.
 2. **Pick the strongest guard that fits**, in this order:
    - API/architecture change that makes the mistake impossible (types, smaller
      surface, one blessed wrapper, directory boundary).
-   - Type-system or compiler check (warnings as errors, strong unit and frame
-     types, `#[must_use]`, `[[nodiscard]]`, deleted overloads).
-   - Lint rule: clippy `disallowed_methods`/`disallowed_types` in
-     `clippy.toml`, clang-tidy checks, `#![forbid(unsafe_code)]`, ast-grep or
-     semgrep rules, ruff for Python tooling. Allow the banned primitive only in
-     its blessed module.
-   - Dependency boundary: CMake `PRIVATE` link visibility and separate targets,
-     Cargo workspace crates that physically can't depend on each other,
-     `cargo-deny` for crates and licenses.
+   - Type-system or compiler check: strict mode, warnings as errors, branded
+     or newtypes for IDs and units, Ada ranged subtypes, `#[must_use]`,
+     `[[nodiscard]]`, exhaustive matches.
+   - Lint rule in the ecosystem's tool: ESLint `no-restricted-imports` /
+     `no-restricted-syntax`, ruff, clippy `disallowed_methods`, clang-tidy,
+     MISRA checkers, GNATprove/`pragma Restrictions`, or an ast-grep/semgrep
+     rule. Allow the banned primitive only in its blessed module.
+   - Dependency boundary: import linters (dependency-cruiser, import-linter),
+     build-target visibility (CMake `PRIVATE`, Bazel, Cargo workspace crates),
+     separate packages that physically can't depend on each other.
    - Test or property test that fails on the bad behavior.
    - Only if none apply: a single line in the repo's AGENTS.md, phrased as what
      to do instead, with the reason.

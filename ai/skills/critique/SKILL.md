@@ -12,18 +12,20 @@ next time, not just a verdict on this change.
 
 1. **Intent.** Read the PR description or task. Can you state in one sentence
    what should change? If not, that's the first finding.
-2. **Evidence.** Do tests, CI, golden diffs, plots or proofs actually exercise
+2. **Evidence.** Do tests, CI, screenshots, traces, golden diffs or proofs exercise
    the change? Missing verification is a finding, not a nit.
 3. **Correctness.** Trace changed paths with concrete inputs. Look for wrong
-   ordering, stale async completion, partial failure, leaks, off-by-one, unit
-   and frame mismatches, quaternion convention flips, integer overflow, UB,
-   data races, nondeterminism (unordered iteration, unseeded RNG, wall clock,
-   thread-count-dependent reductions), silent fallbacks, success after failure.
+   ordering, stale async completion, races, partial failure, leaks, off-by-one,
+   unchecked input, injection, missing auth checks, unit and frame mismatches,
+   overflow, undefined behavior, nondeterminism (unordered iteration, unseeded
+   RNG, wall clock), silent fallbacks, success reported after failure.
+   Apply the matching domain skill (`frontend`, `backend`, `sim`, `embedded`).
 4. **Design.** Single owner per state and resource. Boundaries respected.
    Directory conventions followed. No speculative abstraction.
-5. **Slop signals.** Justification comments, copy-pasted blocks, sleeps or
-   retries patching races, catch-all handlers, `unwrap`, magic numbers without
-   units, epsilon fudges, new deprecated-pattern usages,
+5. **Slop signals.** Justification comments, copy-pasted blocks, sleeps,
+   timers or retries patching races, catch-all handlers, `unwrap`/`any`/casts
+   silencing the type checker, magic numbers, epsilon fudges, new uses of
+   deprecated patterns,
    tests that restate the implementation, dead code, unexplained config knobs.
 
 ## Output
