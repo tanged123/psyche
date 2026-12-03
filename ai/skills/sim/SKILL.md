@@ -1,6 +1,6 @@
 ---
 name: sim
-description: Rules for deterministic simulation, numerics, GNC and real-time code (C++, Rust, Python), including 6-DOF flight dynamics, integrators, Monte Carlo and flight software. Use when writing, reviewing or verifying simulation models, numerical algorithms, estimation or control code, or anything with units, frames or real-time constraints.
+description: Rules for deterministic simulation, numerics and GNC algorithms (C++, Rust, Python), including 6-DOF flight dynamics, integrators, estimation, control and Monte Carlo. Use when writing, reviewing or verifying simulation models or numerical code, or anything with units and reference frames. For code running on target hardware or under hard deadlines, use embedded.
 ---
 
 # Simulation and numerics
