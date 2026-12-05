@@ -19,6 +19,14 @@ import tools
 
 ROOT = Path(__file__).resolve().parent.parent
 
+SHELL_ALIASES = ['gs', 'ga', 'gaa', 'gc', 'gp', 'gpl', 'gd', 'gco', 'gl', 'gsu', 'grep', 'search',
+                 'll', 'la', 'lla', 'l', '..', '...', '....', 'mk', 'copy', 'move', 'del',
+                 'nixdev', 'nixrun', 'nsh', 'nixlock', 'nixup', 'nixcheck', 'nixs', 'rebuild',
+                 'nix-hist', 'nix-clean', 'gwipe', 'reload']
+SHELL_FUNCTIONS = ['git', 'git-nuke', 'f', 'loc', 'new', 'logrun', 'aliases', 'prr']
+SHORTHANDS_KEPT = ('the user types these shorthands daily: restore the missing name instead of removing it as cleanup. '
+                   'Drop a name from SHELL_ALIASES or SHELL_FUNCTIONS only when the user asked to remove it.')
+
 
 class InstallerTests(unittest.TestCase):
     def setUp(self):
@@ -101,6 +109,16 @@ class InstallerTests(unittest.TestCase):
         self.assertIn('background #1e1e2e', kitty.read_text(encoding='utf-8'))
         self.run_install('--components', 'terminal')
         self.assertEqual(len(self.backups()), 1)
+
+    def test_prompt_keeps_symbols_and_both_diff_counts(self):
+        prompt = (ROOT / 'starship/starship.toml').read_text(encoding='utf-8')
+        kept = 'the user chose these prompt symbols and both Git diff counts; keep them when restyling the prompt'
+        for symbol in ['\ue0b6', '\ue0b0', '🌱', '🔖', '❄️', '➜', '✗']:
+            self.assertTrue(symbol in prompt, f'starship.toml lost {symbol!r}: {kept}')
+        metrics = re.search(r'\[git_metrics\]\n(.*?)\n\n', prompt, re.S)
+        self.assertIsNotNone(metrics, f'starship.toml lost [git_metrics]: {kept}')
+        for line in ['disabled = false', 'only_nonzero_diffs = false', '$added', '$deleted']:
+            self.assertIn(line, metrics.group(1), f'[git_metrics] needs {line!r}: {kept}')
 
     def test_install_is_idempotent_and_prompt_unchanged(self):
         self.run_install()
@@ -370,16 +388,21 @@ class InstallerTests(unittest.TestCase):
                 continue
             flags = ['--noprofile', '--norc', '-ic'] if shell == 'bash' else ['-df', '-ic']
             # Pass paths as positional parameters to cover spaces, quotes and Unicode.
-            script = '. "$1"; . "$1"; for name in gs ga gaa gc gp gpl gd gco gl gsu ll la lla l .. ... .... mk copy move del nixdev nixrun nsh nixlock nixup nixcheck nixs rebuild nix-hist nix-clean gwipe reload; do alias "$name" >/dev/null 2>&1 || exit 9; done; for name in git git-nuke f loc new logrun aliases; do typeset -f "$name" >/dev/null || exit 8; done; printf "READY\\n"'
+            sourced_ok = 'sourcing must return 0: a failing status breaks callers that chain `reload && ...` or run under set -e'
+            script = ('. "$1" || echo "NONZERO"; . "$1" || echo "NONZERO"; for name in ' + ' '.join(SHELL_ALIASES) + '; do alias "$name" >/dev/null 2>&1 || echo "MISSING alias $name"; done; '
+                      'for name in ' + ' '.join(SHELL_FUNCTIONS) + '; do typeset -f "$name" >/dev/null || echo "MISSING function $name"; done; printf "READY\\n"')
             loader = self.home / ('.bashrc' if shell == 'bash' else '.zshrc')
             result = subprocess.run([executable, *flags, script, 'test', str(loader)], env=env, capture_output=True, text=True)
+            self.assertNotIn('MISSING', result.stdout, f'{shell}: {SHORTHANDS_KEPT}')
+            self.assertNotIn('NONZERO', result.stdout, f'{shell} interactive: {sourced_ok}')
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertEqual(result.stdout, 'READY\n')
             self.assertNotIn('unsupported', result.stderr)
             self.assertNotIn('prompt-on-dumb-terminal', result.stderr)
             self.assertNotIn('command not found', result.stderr)
-            script = '. "$1"; test -z "${PSYCHE_BASH_LOADED:-}${PSYCHE_ZSH_LOADED:-}"'
+            script = '. "$1" || exit 7; test -z "${PSYCHE_BASH_LOADED:-}${PSYCHE_ZSH_LOADED:-}"'
             result = subprocess.run([executable, '-c', script, 'test', str(ROOT / relative)], env=env, capture_output=True, text=True)
+            self.assertNotEqual(result.returncode, 7, f'{shell} non-interactive: {sourced_ok}')
             self.assertEqual(result.returncode, 0, result.stderr)
 
     @unittest.skipUnless(shutil.which('pwsh') or shutil.which('powershell'), 'PowerShell unavailable')
