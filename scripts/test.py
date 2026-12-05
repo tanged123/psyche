@@ -388,18 +388,21 @@ class InstallerTests(unittest.TestCase):
                 continue
             flags = ['--noprofile', '--norc', '-ic'] if shell == 'bash' else ['-df', '-ic']
             # Pass paths as positional parameters to cover spaces, quotes and Unicode.
-            script = ('. "$1"; . "$1"; for name in ' + ' '.join(SHELL_ALIASES) + '; do alias "$name" >/dev/null 2>&1 || echo "MISSING alias $name"; done; '
+            sourced_ok = 'sourcing must return 0: a failing status breaks callers that chain `reload && ...` or run under set -e'
+            script = ('. "$1" || echo "NONZERO"; . "$1" || echo "NONZERO"; for name in ' + ' '.join(SHELL_ALIASES) + '; do alias "$name" >/dev/null 2>&1 || echo "MISSING alias $name"; done; '
                       'for name in ' + ' '.join(SHELL_FUNCTIONS) + '; do typeset -f "$name" >/dev/null || echo "MISSING function $name"; done; printf "READY\\n"')
             loader = self.home / ('.bashrc' if shell == 'bash' else '.zshrc')
             result = subprocess.run([executable, *flags, script, 'test', str(loader)], env=env, capture_output=True, text=True)
             self.assertNotIn('MISSING', result.stdout, f'{shell}: {SHORTHANDS_KEPT}')
+            self.assertNotIn('NONZERO', result.stdout, f'{shell} interactive: {sourced_ok}')
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertEqual(result.stdout, 'READY\n')
             self.assertNotIn('unsupported', result.stderr)
             self.assertNotIn('prompt-on-dumb-terminal', result.stderr)
             self.assertNotIn('command not found', result.stderr)
-            script = '. "$1"; test -z "${PSYCHE_BASH_LOADED:-}${PSYCHE_ZSH_LOADED:-}"'
+            script = '. "$1" || exit 7; test -z "${PSYCHE_BASH_LOADED:-}${PSYCHE_ZSH_LOADED:-}"'
             result = subprocess.run([executable, '-c', script, 'test', str(ROOT / relative)], env=env, capture_output=True, text=True)
+            self.assertNotEqual(result.returncode, 7, f'{shell} non-interactive: {sourced_ok}')
             self.assertEqual(result.returncode, 0, result.stderr)
 
     @unittest.skipUnless(shutil.which('pwsh') or shutil.which('powershell'), 'PowerShell unavailable')
