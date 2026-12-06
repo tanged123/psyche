@@ -262,10 +262,10 @@ recognizes the current checkout and its sibling named `pysche`.
 
 [ai/preferences.md](ai/preferences.md) holds the always-on defaults for any coding
 agent, independent of domain: communication, the factory loop (the
-verification pyramid, after Lauren Tan: codebase, static analysis, verification, prose, then
-human review, each layer costlier than the last; every correction becomes a
-deterministic check, after *All Code Is Slop (Except Mine)*), ownership and
-validation. Domain rules live in skills, loaded only when
+verification pyramid from Lauren Tan's *All Code Is Slop (Except Mine)*:
+codebase, static analysis, verification, prose, then human review, each layer
+costlier than the last, so every correction becomes a deterministic check),
+ownership and validation. Domain rules live in skills, loaded only when
 they apply. The installer embeds it in managed
 blocks in `~/.claude/CLAUDE.md`, `~/.codex/AGENTS.md` and `~/.gemini/GEMINI.md`,
 keeping existing instructions outside the block. Codex's `AGENTS.override.md` takes
