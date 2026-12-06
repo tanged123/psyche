@@ -163,6 +163,13 @@ class InstallerTests(unittest.TestCase):
                 deployed = self.home / home / name / 'SKILL.md'
                 self.assertEqual(deployed.read_bytes(), (ROOT / 'ai/skills' / name / 'SKILL.md').read_bytes())
 
+    def test_preferences_keep_the_poteto_pyramid(self):
+        # The trust pyramid is the foundation of the factory loop; its layers and order are fixed.
+        text = (ROOT / 'ai/preferences.md').read_text(encoding='utf-8')
+        layers = re.findall(r'^\d\. \*\*(.+?)\.\*\*', text, re.M)
+        self.assertEqual(layers, ['Codebase', 'Static analysis', 'Verification', 'Prose', 'Human review'],
+                         'ai/preferences.md must list the poteto pyramid layers, cheapest first')
+
     def test_skills_have_standard_frontmatter(self):
         for skill in (ROOT / 'ai/skills').glob('*/SKILL.md'):
             head = skill.read_text(encoding='utf-8').split('---')[1]
