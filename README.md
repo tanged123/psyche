@@ -275,6 +275,10 @@ copied to `~/.claude/skills`, `~/.agents/skills` (Codex) and `~/.gemini/skills`:
 | Skill | Use |
 | --- | --- |
 | `refine` | `/refine <rambling request>`: restructure into a high-impact prompt, show it, start work |
+| `delusional` | `/delusional <goal>`: raise it to a 10-100x target with a hard measured bar, then pursue it in verified steps |
+| `create-verification-skill` | Write a repo-specific skill, feature map and driver for running and checking the app |
+| `how` | `/how <thing>`: trace the real code path with `file:line` before fixing anything |
+| `text-audit` | Convert agent-facing prose into checks, then ablate what's left with blinded evals |
 | `voice` | etang-voice for PRs, docs and messages |
 | `pr` | Small, interpretable pull requests with evidence |
 | `critique` | Code review that ends in enforced checks |
@@ -287,6 +291,10 @@ copied to `~/.claude/skills`, `~/.agents/skills` (Codex) and `~/.gemini/skills`:
 | `diagram` | Local Excalidraw (with LaTeX) or Mermaid diagrams |
 | `chart`, `slides` | Data visualization and presentation shorthand |
 | `brain` | The Obsidian vault as shared agent memory |
+
+`refine`, `delusional`, `create-verification-skill`, `how` and `text-audit` load only when
+invoked by name, so they cost no context otherwise. The last four follow Lauren Tan's pstack
+and posts.
 
 ## MCP servers
 

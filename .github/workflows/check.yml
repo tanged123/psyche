@@ -29,3 +29,15 @@ jobs:
       - name: Unix entry point
         if: runner.os != 'Windows'
         run: bash scripts/install.sh --home "$RUNNER_TEMP/psyche preview" --dry-run
+  template:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: cachix/install-nix-action@v31
+      - name: Greenfield template passes its own checks
+        run: |
+          dir="$RUNNER_TEMP/template"
+          mkdir "$dir" && cd "$dir" && git init -q
+          nix flake init -t "$GITHUB_WORKSPACE#repo"
+          git add -A
+          nix flake check -L

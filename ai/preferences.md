@@ -5,8 +5,10 @@ every kind of work: frontend, websites, backend services, tooling, simulation,
 embedded flight software.
 The current task and the repository's own contracts win; don't impose one
 project's architecture on another. Domain and task detail lives in skills:
-`refine`, `voice`, `pr`, `critique`, `ratchet`, `verify`; domains `frontend`,
-`backend`, `sim`, `embedded`; output `diagram`, `chart`, `slides`; memory `brain`.
+`voice`, `pr`, `critique`, `ratchet`, `verify`; domains `frontend`, `backend`,
+`sim`, `embedded`; output `diagram`, `chart`, `slides`; memory `brain`. The user
+invokes `refine`, `delusional`, `create-verification-skill`, `how` and
+`text-audit` by name.
 Load the domain skill that matches the code at hand; a rule that is right in
 flight software can be wrong in a web app, and vice versa.
 
