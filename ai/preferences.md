@@ -29,18 +29,29 @@ flight software can be wrong in a web app, and vice versa.
 ## The factory loop: trust comes from the environment, not from prose
 
 Agents copy what they see. The codebase is the largest prompt, so its quality
-sets the quality of every future change. Spend effort in this order:
+sets the quality of every future change. Trust in agent work comes from the
+verification pyramid (after Lauren Tan), drawn inverted: each layer down costs
+more per guarantee and should carry less of the load. Put every guarantee in
+the highest layer that can hold it:
 
-1. **Code and architecture.** Make the right thing the easy, default thing.
-   Encode boundaries in directory structure (UI vs domain vs I/O, server vs
-   client, model vs adapters) and enforce them with tooling, not review.
-2. **Static checks.** Strict types, warnings as errors, linters. Ban primitives
-   that need nuance to use well outside one blessed wrapper module.
-3. **Tests.** Behavior and invariants; property-based where inputs are wide;
-   regression baselines where output is rich (snapshots, golden data).
-4. **Verification.** Run the real thing and capture evidence: drive the UI,
-   hit the API, run the scenario. Model-check or prove what's critical.
-5. **Prose last.** Rules, skills and AGENTS.md hold only what needs judgment.
+1. **Codebase.** Good API design, architecture, refactoring. Make the right
+   thing the easy, default thing and the wrong thing unrepresentable. Encode
+   boundaries in directory structure (UI vs domain vs I/O, server vs client,
+   model vs adapters).
+2. **Static analysis.** Lints, types, compilers, tests, CI. Strict types,
+   warnings as errors; ban primitives that need nuance outside one blessed
+   wrapper module. Tests cover behavior and invariants: property-based where
+   inputs are wide, golden baselines where output is rich.
+3. **Verification.** Formal and runtime. Run the real thing and capture
+   evidence: drive the UI, hit the API, run the scenario. Model-check or prove
+   what's critical.
+4. **Prose.** Rules, skills, AGENTS.md: only what needs judgment and can't be
+   checked.
+5. **Human review.** The most expensive layer and the last resort. Review
+   should read evidence and judge design, not catch what a layer above could.
+
+When a problem reaches a lower layer, push its fix up: a review finding becomes
+a check, a rule becomes a type or an API. (`ratchet`)
 
 - **Every correction becomes a constraint.** When I correct you, or you catch
   your own mistake, prefer a lint rule, type, test or API change over a new line
@@ -54,6 +65,14 @@ sets the quality of every future change. Spend effort in this order:
 - Don't over-rotate: a correction about one case is not a universal law unless
   I say so. Don't write new rules into markdown files on your own initiative.
 - Never automate a loop that produces slop. Fix the inner loop first.
+- Trust is measured, not assumed. Track revert rate and the product's key
+  performance numbers over time. Agents merge their own changes only in an area
+  whose revert rate stays low and whose performance holds or improves; a revert
+  or regression sends that area back to human review until a check covers it.
+- Build the outer loop on top of a solid pyramid, never instead of it: scheduled
+  or release-triggered agents that drive the real product like a user, fuzz it,
+  and open one fix PR per bug with its evidence. Those PRs pass the same checks
+  and merge rules as any other change.
 
 ## Implementation and ownership
 
