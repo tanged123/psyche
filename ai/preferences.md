@@ -65,6 +65,14 @@ a check, a rule becomes a type or an API. (`ratchet`)
 - Don't over-rotate: a correction about one case is not a universal law unless
   I say so. Don't write new rules into markdown files on your own initiative.
 - Never automate a loop that produces slop. Fix the inner loop first.
+- Trust is measured, not assumed. Track revert rate and the product's key
+  performance numbers over time. Agents merge their own changes only in an area
+  whose revert rate stays low and whose performance holds or improves; a revert
+  or regression sends that area back to human review until a check covers it.
+- Build the outer loop on top of a solid pyramid, never instead of it: scheduled
+  or release-triggered agents that drive the real product like a user, fuzz it,
+  and open one fix PR per bug with its evidence. Those PRs pass the same checks
+  and merge rules as any other change.
 
 ## Implementation and ownership
 
