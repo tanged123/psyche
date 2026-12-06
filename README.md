@@ -224,6 +224,7 @@ still work; on Windows an isolated shell install also needs `--powershell-profil
 ```sh
 bash scripts/install.sh --components shell git prompt   # only shell/Git/prompt
 bash scripts/install.sh --components ai                 # only personal AI rules
+bash scripts/install.sh --components hooks              # only the Claude Code compaction hook
 bash scripts/install.sh --home /tmp/psyche-demo --dry-run
 bash scripts/install.sh --zsh-dir "$HOME/custom-zsh"
 bash scripts/install.sh --manual                       # keep all user configs
@@ -295,6 +296,22 @@ copied to `~/.claude/skills`, `~/.agents/skills` (Codex) and `~/.gemini/skills`:
 `refine`, `delusional`, `create-verification-skill`, `how` and `text-audit` load only when
 invoked by name, so they cost no context otherwise. The last four follow Lauren Tan's pstack
 and posts.
+
+### Compaction hook
+
+[ai/hooks/compact.py](ai/hooks/compact.py) keeps an agent on task through Claude Code's
+context compaction. `PreCompact` tells the summarizer to keep user requests, corrections,
+the step in progress, decisions and verification state, and saves a snapshot from the
+transcript. `SessionStart` (source `compact`) injects that snapshot with the live Git
+state, the skills in use and a reminder that CLAUDE.md and AGENTS.md still apply.
+
+- **Local:** the `hooks` component (on by default) copies the script and registers it in
+  `~/.claude/settings.json`, keeping your other settings and hooks.
+- **Cloud and claude.ai:** user settings don't reach cloud sessions; synced plugins do.
+  `ai/` is a plugin (`ai/.claude-plugin/plugin.json`, skills, `hooks/hooks.json`): zip
+  the contents of `ai/` and upload it over the existing `psyche` plugin in claude.ai.
+
+When both are installed, only the first hook to claim the snapshot injects it.
 
 ## MCP servers
 

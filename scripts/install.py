@@ -92,6 +92,23 @@ def remove_legacy(text, relative, kind):
     return re.sub(r'^# Pysche (?:Tools(?: \(zsh\))?|Tmux)\n', '', text, flags=re.M)
 
 
+HOOK_SCRIPT = 'ai/hooks/compact.py'
+
+
+def merge_hooks(text, command):
+    """Register the plugin's hooks (ai/hooks/hooks.json) in user settings, with a local command."""
+    plugin = json.loads((ROOT / 'ai/hooks/hooks.json').read_text(encoding='utf-8'))['hooks']
+    settings = json.loads(text) if text.strip() else {}
+    hooks = settings.setdefault('hooks', {})
+    for event, groups in plugin.items():
+        kept = [group for group in hooks.get(event, [])
+                if not any('psyche/' + HOOK_SCRIPT in h.get('command', '') for h in group.get('hooks', []))]
+        for group in groups:
+            kept.append(dict(group, hooks=[dict(h, command=command) for h in group['hooks']]))
+        hooks[event] = kept
+    return json.dumps(settings, indent=2) + '\n'
+
+
 def make_plan(args):
     home = absolute(args.home or Path.home())
     isolated = args.home is not None
@@ -166,7 +183,7 @@ def make_plan(args):
         result = managed(text, body, markdown).replace('\n', newline).encode(encoding)
         add(path, result, relative)
 
-    components = args.components or ['shell', 'git', 'prompt', 'ai'] + ([] if os.name == 'nt' else ['tmux', 'terminal'])
+    components = args.components or ['shell', 'git', 'prompt', 'ai', 'hooks'] + ([] if os.name == 'nt' else ['tmux', 'terminal'])
     if 'shell' in components:
         if os.name != 'nt':
             for relative, dest in [('bash/.bashrc', home / '.bashrc'), ('zsh/.zshrc', zsh_dir / '.zshrc')]:
@@ -240,6 +257,17 @@ def make_plan(args):
         if args.manual:
             homes = ', '.join(map(str, skill_homes))
             snippets.append(f'## Agent skills\n\nCopy the folders under {bundle / "ai/skills"} into {homes}.\n')
+    if 'hooks' in components:
+        script = copy(HOOK_SCRIPT).as_posix()
+        if os.name == 'nt':
+            command = f'"{Path(sys.executable).as_posix()}" "{script}"'
+        else:
+            command = shlex.join(['python3', script])
+        settings = claude / 'settings.json'
+        if args.manual or settings.is_symlink():
+            keep(settings, merge_hooks('', command))
+        else:
+            add(settings, merge_hooks(read_text(settings)[0], command).encode('utf-8'))
     if snippets:
         guide = bundle / 'INTEGRATION.md'
         add(guide, ('# Manual integration\n\nExisting files were kept. Add the relevant loader where it fits your\nstartup order, or use --adopt-shell for a backed-up prepend. Inspect overlapping\nalias/function names before adopting; arbitrary shell programs cannot be merged\nsemantically. Local settings below a loader normally override Psyche defaults.\n\n'
@@ -307,7 +335,7 @@ def main():
     parser.add_argument('--manual', action='store_true', help='deploy shared files and write integration snippets without editing user configs')
     parser.add_argument('--adopt-shell', action='store_true', help='back up and prepend loaders to existing hand-written shell files')
     parser.add_argument('--replace-prompt', action='store_true', help='back up and replace an existing or locally edited Starship config')
-    parser.add_argument('--components', nargs='+', choices=['shell', 'git', 'prompt', 'tmux', 'terminal', 'ai'])
+    parser.add_argument('--components', nargs='+', choices=['shell', 'git', 'prompt', 'tmux', 'terminal', 'ai', 'hooks'])
     parser.add_argument('--home', help='isolated target home; ignores environment path overrides')
     parser.add_argument('--config-home')
     parser.add_argument('--codex-home')
