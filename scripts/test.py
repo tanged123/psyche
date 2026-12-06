@@ -181,6 +181,57 @@ class InstallerTests(unittest.TestCase):
             # claude.ai's skill uploader rejects anything that looks like an XML tag.
             self.assertNotRegex(description, r'[<>]', f'{skill}: claude.ai rejects XML-like tags in descriptions')
 
+    def test_compaction_hooks_merge_into_claude_settings(self):
+        settings = self.write('.claude/settings.json', json.dumps(
+            {'model': 'opus', 'hooks': {'Stop': [{'hooks': [{'type': 'command', 'command': 'mine'}]}]}}))
+        self.run_install('--components', 'hooks')
+        self.run_install('--components', 'hooks')
+        self.assertEqual(len(self.backups()), 1)
+        hooks = json.loads(settings.read_text(encoding='utf-8'))['hooks']
+        self.assertEqual(hooks['Stop'][0]['hooks'][0]['command'], 'mine')
+        plugin = json.loads((ROOT / 'ai/hooks/hooks.json').read_text(encoding='utf-8'))['hooks']
+        self.assertEqual(set(plugin) - set(hooks), set())
+        script = self.home / '.config/psyche/ai/hooks/compact.py'
+        self.assertEqual(script.read_bytes(), (ROOT / 'ai/hooks/compact.py').read_bytes())
+        for event, groups in plugin.items():
+            self.assertEqual(len(hooks[event]), 1, event)
+            self.assertEqual(hooks[event][0]['matcher'], groups[0]['matcher'])
+            command = hooks[event][0]['hooks'][0]['command']
+            event_json = json.dumps({'hook_event_name': event, 'session_id': 'probe', 'source': 'startup'})
+            ran = subprocess.run(command, shell=True, input=event_json, capture_output=True, text=True,
+                                 env=dict(os.environ, CLAUDE_CONFIG_DIR=str(self.home / '.claude')))
+            self.assertEqual((ran.returncode, ran.stderr), (0, ''), command)
+
+    def test_reinstall_keeps_user_handlers_grouped_with_psyche(self):
+        self.run_install('--components', 'hooks')
+        settings = self.home / '.claude/settings.json'
+        data = json.loads(settings.read_text(encoding='utf-8'))
+        data['hooks']['PreCompact'][0]['hooks'].append({'type': 'command', 'command': 'save-my-state'})
+        settings.write_text(json.dumps(data), encoding='utf-8')
+        self.run_install('--components', 'hooks')
+        groups = json.loads(settings.read_text(encoding='utf-8'))['hooks']['PreCompact']
+        commands = [h['command'] for g in groups for h in g['hooks']]
+        self.assertIn('save-my-state', commands)
+        self.assertEqual(sum('compact.py' in c for c in commands), 1)
+
+    @unittest.skipIf(os.name == 'nt', 'install.sh sets PSYCHE_PYTHON on Unix')
+    def test_hook_uses_interpreter_from_nix_fallback(self):
+        python = '/state/psyche/python/bin/python3'
+        result = subprocess.run([sys.executable, str(ROOT / 'scripts/install.py'), '--home', str(self.home),
+                                 '--components', 'hooks'], capture_output=True, text=True,
+                                env=dict(os.environ, PSYCHE_PYTHON=python))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        hooks = json.loads((self.home / '.claude/settings.json').read_text(encoding='utf-8'))['hooks']
+        self.assertTrue(hooks['PreCompact'][0]['hooks'][0]['command'].startswith(python + ' '))
+
+    def test_plugin_hooks_point_at_shipped_script(self):
+        plugin = json.loads((ROOT / 'ai/hooks/hooks.json').read_text(encoding='utf-8'))['hooks']
+        for groups in plugin.values():
+            for hook in (h for g in groups for h in g['hooks']):
+                self.assertIn('"${CLAUDE_PLUGIN_ROOT}/hooks/compact.py"', hook['command'])
+        manifest = json.loads((ROOT / 'ai/.claude-plugin/plugin.json').read_text(encoding='utf-8'))
+        self.assertEqual(manifest['name'], 'psyche')
+
     def test_maintenance_dry_run_reports_without_changes(self):
         vault = self.home / 'vault'
         vault.mkdir()
@@ -480,6 +531,79 @@ class PackageTests(unittest.TestCase):
             self.assertEqual(tools.main(), 0)
             run.assert_not_called()
 
+
+
+class CompactHookTests(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory(prefix='psyche compact ')
+        self.addCleanup(temp.cleanup)
+        self.dir = Path(temp.name)
+        self.env = dict(os.environ, CLAUDE_CONFIG_DIR=str(self.dir / 'claude'))
+        entries = [
+            {'type': 'user', 'message': {'role': 'user', 'content': 'Fix the parser. Never touch vendor/.'}},
+            {'type': 'user', 'isMeta': True, 'message': {'content': 'Caveat: harness text'}},
+            {'type': 'assistant', 'message': {'content': [
+                {'type': 'text', 'text': 'Loading the voice skill.'},
+                {'type': 'tool_use', 'name': 'Skill', 'input': {'skill': 'psyche:verify'}},
+                {'type': 'tool_use', 'name': 'Edit', 'input': {'file_path': '/repo/parse.py'}}]}},
+            {'type': 'user', 'message': {'content': [{'type': 'tool_result', 'content': 'tool-output-xyz'}]}},
+            {'type': 'user', 'message': {'content': '<system-reminder>noise</system-reminder>'}},
+            {'type': 'user', 'message': {'content': [{'type': 'text', 'text': 'Also keep the tests quiet.'}]}},
+            {'type': 'assistant', 'isSidechain': True, 'message': {'content': [{'type': 'text', 'text': 'subagent'}]}},
+            {'type': 'assistant', 'message': {'content': [{'type': 'text', 'text': 'Parser fixed; running tests next.'}]}},
+        ]
+        self.transcript = self.dir / 'session.jsonl'
+        self.transcript.write_text('\n'.join(map(json.dumps, entries)) + '\nnot json\n', encoding='utf-8')
+
+    def hook(self, event):
+        result = subprocess.run([sys.executable, str(ROOT / 'ai/hooks/compact.py')], input=json.dumps(event),
+                                capture_output=True, text=True, env=self.env)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        return result.stdout
+
+    def test_state_survives_compaction_once(self):
+        instructions = self.hook({'hook_event_name': 'PreCompact', 'session_id': 's1', 'trigger': 'auto',
+                                  'transcript_path': str(self.transcript), 'cwd': str(self.dir)})
+        self.assertIn('user request, correction and stated preference', instructions)
+        self.assertLess(len(instructions), 10000, 'Claude Code caps PreCompact instructions at 10,000 characters')
+        start = {'hook_event_name': 'SessionStart', 'session_id': 's1', 'source': 'compact', 'cwd': str(self.dir)}
+        context = json.loads(self.hook(start))['hookSpecificOutput']['additionalContext']
+        for kept in ['Fix the parser. Never touch vendor/.', 'Also keep the tests quiet.',
+                     'Parser fixed; running tests next.', '`psyche:verify`', '/repo/parse.py']:
+            self.assertIn(kept, context)
+        for dropped in ['Caveat', 'noise', 'subagent', 'tool-output-xyz']:
+            self.assertNotIn(dropped, context)
+        self.assertEqual(self.hook(start), '', 'a second registration of the hook must not inject twice')
+
+    def test_injected_context_fits_hook_limit_and_keeps_rules(self):
+        entries = [{'type': 'user', 'message': {'content': f'request {i} ' + 'x' * 3000}} for i in range(8)]
+        entries.append({'type': 'assistant', 'message': {'content': [
+            {'type': 'tool_use', 'name': 'Skill', 'input': {'skill': 'voice'}}] + [
+            {'type': 'tool_use', 'name': 'Write', 'input': {'file_path': f'/repo/{i:02}/' + 'p' * 90}}
+            for i in range(40)]}})
+        self.transcript.write_text('\n'.join(map(json.dumps, entries)), encoding='utf-8')
+        self.hook({'hook_event_name': 'PreCompact', 'session_id': 's3', 'transcript_path': str(self.transcript)})
+        start = {'hook_event_name': 'SessionStart', 'session_id': 's3', 'source': 'compact', 'cwd': str(self.dir)}
+        context = json.loads(self.hook(start))['hookSpecificOutput']['additionalContext']
+        self.assertLessEqual(len(context), 10000, 'Claude Code swaps larger additionalContext for a file path')
+        for kept in ['CLAUDE.md', '`voice`', 'request 0 ', 'request 7 ']:
+            self.assertIn(kept, context)
+
+    def test_git_state_comes_from_the_session_directory(self):
+        if not shutil.which('git'):
+            self.skipTest('git not installed')
+        repo = self.dir / 'repo'
+        subprocess.run(['git', 'init', '-q', '-b', 'session-branch', str(repo)], check=True)
+        self.env.update(GIT_DIR=str(self.dir / 'elsewhere.git'), GIT_WORK_TREE=str(self.dir))
+        self.hook({'hook_event_name': 'PreCompact', 'session_id': 's4', 'transcript_path': str(self.transcript)})
+        start = {'hook_event_name': 'SessionStart', 'session_id': 's4', 'source': 'compact', 'cwd': str(repo)}
+        self.assertIn('Branch `session-branch`', json.loads(self.hook(start))['hookSpecificOutput']['additionalContext'])
+
+    def test_other_sources_and_missing_transcripts_are_silent(self):
+        self.assertEqual(self.hook({'hook_event_name': 'SessionStart', 'session_id': 's2', 'source': 'startup'}), '')
+        self.assertEqual(self.hook({'hook_event_name': 'PreCompact', 'session_id': 's2',
+                                    'transcript_path': str(self.dir / 'missing.jsonl')}), '')
+        self.assertEqual(self.hook({'hook_event_name': 'SessionStart', 'session_id': 's2', 'source': 'compact'}), '')
 
 if __name__ == '__main__':
     unittest.main(verbosity=2)
