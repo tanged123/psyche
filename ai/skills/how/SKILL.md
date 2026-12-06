@@ -1,6 +1,6 @@
 ---
 name: how
-description: Explain how a feature, subsystem or behavior actually works by tracing real code paths, so fixes target root causes instead of symptoms. Use only when the user invokes it explicitly (/how <thing>, "use /how to understand X").
+description: Explain how a feature, subsystem or behavior actually works by tracing real code paths, so fixes target root causes instead of symptoms. Use only when the user invokes it explicitly (/how X, "use /how to understand X").
 disable-model-invocation: true
 ---
 

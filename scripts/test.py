@@ -171,6 +171,8 @@ class InstallerTests(unittest.TestCase):
             if not description.startswith('"'):
                 self.assertNotRegex(description, r': | #', f'{skill}: quote a description containing ": " or " #"; plain YAML scalars end there')
             self.assertTrue(40 <= len(description.strip('"')) <= 1024, skill)
+            # claude.ai's skill uploader rejects anything that looks like an XML tag.
+            self.assertNotRegex(description, r'[<>]', f'{skill}: claude.ai rejects XML-like tags in descriptions')
 
     def test_maintenance_dry_run_reports_without_changes(self):
         vault = self.home / 'vault'
