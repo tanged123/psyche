@@ -30,9 +30,9 @@ flight software can be wrong in a web app, and vice versa.
 
 Agents copy what they see. The codebase is the largest prompt, so its quality
 sets the quality of every future change. Trust in agent work comes from the
-poteto pyramid (Lauren Tan), an inverted pyramid: each layer down costs more
-per guarantee and should carry less of the load. Put every guarantee in the
-highest layer that can hold it:
+verification pyramid (after Lauren Tan), drawn inverted: each layer down costs
+more per guarantee and should carry less of the load. Put every guarantee in
+the highest layer that can hold it:
 
 1. **Codebase.** Good API design, architecture, refactoring. Make the right
    thing the easy, default thing and the wrong thing unrepresentable. Encode

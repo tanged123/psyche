@@ -261,8 +261,8 @@ recognizes the current checkout and its sibling named `pysche`.
 ## AI preferences and skills
 
 [ai/preferences.md](ai/preferences.md) holds the always-on defaults for any coding
-agent, independent of domain: communication, the factory loop (Lauren Tan's
-poteto pyramid of trust: codebase, static analysis, verification, prose, then
+agent, independent of domain: communication, the factory loop (the
+verification pyramid, after Lauren Tan: codebase, static analysis, verification, prose, then
 human review, each layer costlier than the last; every correction becomes a
 deterministic check, after *All Code Is Slop (Except Mine)*), ownership and
 validation. Domain rules live in skills, loaded only when
