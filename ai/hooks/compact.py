@@ -16,6 +16,10 @@ LIMIT = 1500
 RECENT_REQUESTS = 4
 EDITED_FILES = 25
 EDIT_TOOLS = {'Edit', 'Write', 'MultiEdit', 'NotebookEdit'}
+# Claude Code replaces additionalContext over 10,000 characters with a file path and a preview.
+CONTEXT_LIMIT = 9500
+GIT_LOCATION = {'GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE', 'GIT_COMMON_DIR', 'GIT_OBJECT_DIRECTORY',
+                'GIT_ALTERNATE_OBJECT_DIRECTORIES', 'GIT_NAMESPACE', 'GIT_CEILING_DIRECTORIES'}
 SUMMARY_INSTRUCTIONS = """Keep these in the summary, in this order:
 1. Every user request, correction and stated preference, close to verbatim. Instructions given only in chat are lost otherwise.
 2. The current task: the step in progress, the steps left, and what "done" means.
@@ -99,21 +103,32 @@ def snapshot(transcript):
 
 
 def git(cwd, *args):
+    env = {k: v for k, v in os.environ.items() if k not in GIT_LOCATION}
     try:
-        result = subprocess.run(['git', *args], cwd=cwd, capture_output=True, text=True, timeout=5)
+        result = subprocess.run(['git', *args], cwd=cwd, env=env, capture_output=True, text=True, timeout=5)
     except (OSError, subprocess.TimeoutExpired):
         return ''
     return result.stdout.strip() if result.returncode == 0 else ''
 
 
 def render(saved, cwd):
+    """Most important sections first; the whole note is cut to CONTEXT_LIMIT."""
+    rules = ['Your instruction files (CLAUDE.md, the repository AGENTS.md) still apply in full; '
+             'reread any you no longer have in context before the next change.']
+    if saved.get('skills'):
+        rules.append('Skills in use before compaction: ' + ', '.join(f'`{s}`' for s in saved['skills'])
+                     + '. Claude Code re-attaches only the first 5,000 tokens of each; invoke one again '
+                     'if its detail is missing.')
+    rules.append('If you were tracking tasks, list them again before continuing. Verify before claiming done.')
     parts = ['# Resuming after context compaction',
              'Context was just compacted. This note was saved from the transcript before compaction; '
-             'the summary above may have dropped detail. Continue the same task.']
+             'the summary above may have dropped detail. Continue the same task.',
+             '## Rules\n' + '\n'.join('- ' + r for r in rules)]
     if saved.get('first_request'):
         parts.append('## Original request\n' + saved['first_request'])
     if saved.get('recent_requests'):
-        parts.append('## Later user messages (oldest first)\n' + '\n\n'.join('- ' + r for r in saved['recent_requests']))
+        newest = reversed(saved['recent_requests'])
+        parts.append('## Later user messages (newest first)\n' + '\n\n'.join('- ' + r for r in newest))
     if saved.get('last_status'):
         parts.append('## Your last message before compaction\n' + saved['last_status'])
     if saved.get('edited_files'):
@@ -124,15 +139,11 @@ def render(saved, cwd):
         lines = changes.splitlines()
         shown = '\n'.join(lines[:40]) + (f'\n... {len(lines) - 40} more' if len(lines) > 40 else '')
         parts.append(f'## Git in {cwd}\nBranch `{branch}`. Uncommitted changes:\n' + (shown or '(none)'))
-    rules = ['Your instruction files (CLAUDE.md, the repository AGENTS.md) still apply in full; '
-             'reread any you no longer have in context before the next change.']
-    if saved.get('skills'):
-        rules.append('Skills in use before compaction: ' + ', '.join(f'`{s}`' for s in saved['skills'])
-                     + '. Claude Code re-attaches only the first 5,000 tokens of each; invoke one again '
-                     'if its detail is missing.')
-    rules.append('If you were tracking tasks, list them again before continuing. Verify before claiming done.')
-    parts.append('## Rules\n' + '\n'.join('- ' + r for r in rules))
-    return '\n\n'.join(parts) + '\n'
+    note = '\n\n'.join(parts) + '\n'
+    if len(note) > CONTEXT_LIMIT:
+        cut = ' [... cut to fit the hook output limit]\n'
+        note = note[:CONTEXT_LIMIT - len(cut)] + cut
+    return note
 
 
 def main():

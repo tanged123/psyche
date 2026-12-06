@@ -306,7 +306,8 @@ transcript. `SessionStart` (source `compact`) injects that snapshot with the liv
 state, the skills in use and a reminder that CLAUDE.md and AGENTS.md still apply.
 
 - **Local:** the `hooks` component (on by default) copies the script and registers it in
-  `~/.claude/settings.json`, keeping your other settings and hooks.
+  `~/.claude/settings.json`, keeping your other settings and hooks. On a Nix-only machine,
+  `install.sh` keeps its Python at `~/.local/state/psyche/python` (a GC root) for the hook.
 - **Cloud and claude.ai:** user settings don't reach cloud sessions; synced plugins do.
   `ai/` is a plugin (`ai/.claude-plugin/plugin.json`, skills, `hooks/hooks.json`): zip
   the contents of `ai/` and upload it over the existing `psyche` plugin in claude.ai.

@@ -101,8 +101,11 @@ def merge_hooks(text, command):
     settings = json.loads(text) if text.strip() else {}
     hooks = settings.setdefault('hooks', {})
     for event, groups in plugin.items():
-        kept = [group for group in hooks.get(event, [])
-                if not any('psyche/' + HOOK_SCRIPT in h.get('command', '') for h in group.get('hooks', []))]
+        kept = []
+        for group in hooks.get(event, []):
+            handlers = [h for h in group.get('hooks', []) if 'psyche/' + HOOK_SCRIPT not in h.get('command', '')]
+            if handlers or not group.get('hooks'):
+                kept.append(dict(group, hooks=handlers))
         for group in groups:
             kept.append(dict(group, hooks=[dict(h, command=command) for h in group['hooks']]))
         hooks[event] = kept
@@ -262,7 +265,8 @@ def make_plan(args):
         if os.name == 'nt':
             command = f'"{Path(sys.executable).as_posix()}" "{script}"'
         else:
-            command = shlex.join(['python3', script])
+            # install.sh sets PSYCHE_PYTHON to a GC-rooted Nix Python when python3 is not on PATH.
+            command = shlex.join([os.environ.get('PSYCHE_PYTHON') or 'python3', script])
         settings = claude / 'settings.json'
         if args.manual or settings.is_symlink():
             keep(settings, merge_hooks('', command))

@@ -195,6 +195,28 @@ class InstallerTests(unittest.TestCase):
                                  env=dict(os.environ, CLAUDE_CONFIG_DIR=str(self.home / '.claude')))
             self.assertEqual((ran.returncode, ran.stderr), (0, ''), command)
 
+    def test_reinstall_keeps_user_handlers_grouped_with_psyche(self):
+        self.run_install('--components', 'hooks')
+        settings = self.home / '.claude/settings.json'
+        data = json.loads(settings.read_text(encoding='utf-8'))
+        data['hooks']['PreCompact'][0]['hooks'].append({'type': 'command', 'command': 'save-my-state'})
+        settings.write_text(json.dumps(data), encoding='utf-8')
+        self.run_install('--components', 'hooks')
+        groups = json.loads(settings.read_text(encoding='utf-8'))['hooks']['PreCompact']
+        commands = [h['command'] for g in groups for h in g['hooks']]
+        self.assertIn('save-my-state', commands)
+        self.assertEqual(sum('compact.py' in c for c in commands), 1)
+
+    @unittest.skipIf(os.name == 'nt', 'install.sh sets PSYCHE_PYTHON on Unix')
+    def test_hook_uses_interpreter_from_nix_fallback(self):
+        python = '/state/psyche/python/bin/python3'
+        result = subprocess.run([sys.executable, str(ROOT / 'scripts/install.py'), '--home', str(self.home),
+                                 '--components', 'hooks'], capture_output=True, text=True,
+                                env=dict(os.environ, PSYCHE_PYTHON=python))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        hooks = json.loads((self.home / '.claude/settings.json').read_text(encoding='utf-8'))['hooks']
+        self.assertTrue(hooks['PreCompact'][0]['hooks'][0]['command'].startswith(python + ' '))
+
     def test_plugin_hooks_point_at_shipped_script(self):
         plugin = json.loads((ROOT / 'ai/hooks/hooks.json').read_text(encoding='utf-8'))['hooks']
         for groups in plugin.values():
@@ -545,6 +567,30 @@ class CompactHookTests(unittest.TestCase):
         for dropped in ['Caveat', 'noise', 'subagent', 'tool-output-xyz']:
             self.assertNotIn(dropped, context)
         self.assertEqual(self.hook(start), '', 'a second registration of the hook must not inject twice')
+
+    def test_injected_context_fits_hook_limit_and_keeps_rules(self):
+        entries = [{'type': 'user', 'message': {'content': f'request {i} ' + 'x' * 3000}} for i in range(8)]
+        entries.append({'type': 'assistant', 'message': {'content': [
+            {'type': 'tool_use', 'name': 'Skill', 'input': {'skill': 'voice'}}] + [
+            {'type': 'tool_use', 'name': 'Write', 'input': {'file_path': f'/repo/{i:02}/' + 'p' * 90}}
+            for i in range(40)]}})
+        self.transcript.write_text('\n'.join(map(json.dumps, entries)), encoding='utf-8')
+        self.hook({'hook_event_name': 'PreCompact', 'session_id': 's3', 'transcript_path': str(self.transcript)})
+        start = {'hook_event_name': 'SessionStart', 'session_id': 's3', 'source': 'compact', 'cwd': str(self.dir)}
+        context = json.loads(self.hook(start))['hookSpecificOutput']['additionalContext']
+        self.assertLessEqual(len(context), 10000, 'Claude Code swaps larger additionalContext for a file path')
+        for kept in ['CLAUDE.md', '`voice`', 'request 0 ', 'request 7 ']:
+            self.assertIn(kept, context)
+
+    def test_git_state_comes_from_the_session_directory(self):
+        if not shutil.which('git'):
+            self.skipTest('git not installed')
+        repo = self.dir / 'repo'
+        subprocess.run(['git', 'init', '-q', '-b', 'session-branch', str(repo)], check=True)
+        self.env.update(GIT_DIR=str(self.dir / 'elsewhere.git'), GIT_WORK_TREE=str(self.dir))
+        self.hook({'hook_event_name': 'PreCompact', 'session_id': 's4', 'transcript_path': str(self.transcript)})
+        start = {'hook_event_name': 'SessionStart', 'session_id': 's4', 'source': 'compact', 'cwd': str(repo)}
+        self.assertIn('Branch `session-branch`', json.loads(self.hook(start))['hookSpecificOutput']['additionalContext'])
 
     def test_other_sources_and_missing_transcripts_are_silent(self):
         self.assertEqual(self.hook({'hook_event_name': 'SessionStart', 'session_id': 's2', 'source': 'startup'}), '')
