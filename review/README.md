@@ -11,7 +11,9 @@ GitHub App webhook -> T3 Code task -> fetch -> Codex reviews -> post
 | --- | --- |
 | `rules.md` | What to report and how to check it |
 | `task.md` | Prompt of the T3 Code task |
-| `review.py` | `fetch` builds the packet, `post` checks and publishes the review |
+| `coverage-task.md` | Prompt of the T3 Code task for coverage |
+| `review.py` | `fetch` and `coverage` build a packet, `post` checks and publishes the review |
+| `codecov.py` | Untested changed lines from Codecov |
 | `render.py` | Markdown and Mermaid for the reviews |
 | `github.py` | Reading through `gh`, writing as the App |
 
@@ -24,6 +26,12 @@ the first review in place. Merging or rebasing onto the base changes nothing, so
 is skipped. After three follow-ups it pauses until the pull request goes to draft
 and back to ready with new commits. The bot can't close threads: GitHub requires
 write access to the code for that.
+
+When Codecov finishes, usually well after the review, a second task records patch
+coverage in the review. If changed lines are untested, the reviewer picks the ones
+where a bug would matter and asks for a specific test. Thresholds stay in each
+repository's `codecov.yml`. It only covers the commit that was last reviewed, so
+paused pull requests stay quiet.
 
 In T3 Code, each run names its thread after the pull request and settles it when
 done. A thread still in the list failed or is running.
@@ -47,7 +55,7 @@ The reviewer runs on Linux and macOS.
    | `body.action` | in `opened`, `reopened`, `ready_for_review`, `synchronize` |
    | `body.pull_request.draft` | equals `false` |
    | `body.repository.owner.login` | in `tanged123`, `pantheon-rs` |
-   | `body.pull_request.author_association` | in `OWNER`, `MEMBER`, `COLLABORATOR` |
+   | `body.pull_request.head.repo.owner.login` | in `tanged123`, `pantheon-rs` |
 
    Require the `x-hub-signature-256` signature (hex, prefix `sha256=`) and use
    `{{headers.x-github-delivery}}` as the duplicate request key.
@@ -57,6 +65,24 @@ The reviewer runs on Linux and macOS.
 3. Save its ID as `{"app_id": 123}` in `~/.config/psyche-review/app.json` and its
    private key as `key.pem` beside it, readable only by you.
 4. Install the App on the repositories to review.
+
+### Coverage
+
+For each public repository whose CI uploads to Codecov:
+
+1. Create a second webhook task from `coverage-task.md`, once, with the same
+   signature and duplicate key settings and these filters:
+
+   | Path | Rule |
+   | --- | --- |
+   | `headers.x-github-event` | equals `check_run` |
+   | `body.action` | equals `completed` |
+   | `body.check_run.app.slug` | equals `codecov` |
+   | `body.check_run.name` | equals `codecov/patch` |
+   | `body.repository.owner.login` | in `tanged123`, `pantheon-rs` |
+
+2. Add a webhook to the repository with that task's URL and secret, JSON payloads
+   and only the `Check runs` event. The App needs no new permission.
 
 ## Lessons
 
