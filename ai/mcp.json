@@ -8,10 +8,6 @@
     "args": ["mcp"],
     "note": "Install Paper Desktop and open it once; that creates the CLI."
   },
-  "coderabbit": {
-    "url": "https://mcp.coderabbit.ai/",
-    "note": "OAuth in the browser on first use (/mcp in Claude, codex mcp login coderabbit)."
-  },
   "sourcegraph": {
     "url_env": "SRC_ENDPOINT",
     "path": "/.api/mcp",
