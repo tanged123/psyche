@@ -3,6 +3,11 @@
     "command": "psyche-github-mcp",
     "note": "Install with nix profile add .#agent; reads the gh token (gh auth login) at launch."
   },
+  "paper": {
+    "command": "~/.paper/bin/paper",
+    "args": ["mcp"],
+    "note": "Install Paper Desktop and open it once; that creates the CLI."
+  },
   "coderabbit": {
     "url": "https://mcp.coderabbit.ai/",
     "note": "OAuth in the browser on first use (/mcp in Claude, codex mcp login coderabbit)."

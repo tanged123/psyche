@@ -1,6 +1,6 @@
 ---
 name: frontend
-description: Rules for user interfaces and websites (web apps, desktop/Electron, dashboards, landing pages, tool UIs). Use when building, styling, reviewing or verifying UI components, pages, layouts, client state or accessibility.
+description: Rules for user interfaces and websites (web apps, desktop/Electron, dashboards, landing pages, tool UIs). Use when designing, mocking up, building, styling, reviewing or verifying UI components, pages, layouts, client state or accessibility.
 ---
 
 # Frontend and UI
@@ -14,6 +14,26 @@ description: Rules for user interfaces and websites (web apps, desktop/Electron,
   glows, heavy rounding or generic dashboard-card clutter.
 - Tabular numerals for comparable numbers. No implementation jargon in product
   copy. Make the primary action obvious.
+
+## Design in Paper
+
+Think through frontend design on the [Paper](https://paper.design) canvas, from
+the first layout idea to the final mockup, through its `paper` MCP server.
+Don't use Claude Design or a mockup artifact.
+
+1. For a new screen or a visual redesign, read the repo's tokens, fonts and
+   components, then draw artboards from them with real content, at desktop and
+   mobile widths.
+2. Screenshot each artboard, fix what looks wrong, and show the user. Build
+   after they pick a direction. Small edits to an existing screen skip Paper.
+3. Build with the repo's components and tokens, reading structure and styles
+   from the artboard. Paper's JSX is reference, not code to paste.
+4. Screenshot the running UI at the artboard's size and compare. The repo is
+   the source of truth once it ships.
+
+Open the project's Paper file, or create one. If the `paper` tools are missing
+or report that Paper isn't running or signed in, ask the user to open Paper
+Desktop; don't switch tools.
 
 ## Accessibility (not optional)
 

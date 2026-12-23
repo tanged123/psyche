@@ -325,6 +325,12 @@ and re-adding so reruns are idempotent. No tokens are written to config:
   `psyche-github-mcp` (in `.#agent`) runs GitHub's server over stdio with the
   `gh` token read at launch, so it works in Claude Desktop and every CLI without
   exporting a token. Toolsets: default plus `actions` for CI.
+- **Paper:** the design canvas agents read and edit. Install Paper Desktop
+  (`yay -S paper-desktop-bin` on Arch, else [paper.design/downloads](https://paper.design/downloads)),
+  open it once to create `~/.paper/bin/paper`, then run `scripts/mcp.py`. Desktop
+  has to be running and signed in. On Omarchy, run
+  `omarchy/apply.sh` before signing in: it fixes Paper's launcher so the browser
+  can hand the sign-in back.
 - **CodeRabbit:** OAuth in the browser on first use (`/mcp`, `codex mcp login coderabbit`).
 - **Sourcegraph:** Enterprise-only; registered when `SRC_ENDPOINT` is set.
 - **Codecov:** no official server; CI uploads coverage and agents read the PR comment.
