@@ -228,7 +228,7 @@ function psyche-edit() {
     elif command -v zeditor >/dev/null 2>&1; then
         zeditor --wait "$@"
     else
-        "${EDITOR:-vi}" "$@"
+        ${=EDITOR:-vi} "$@"
     fi
 }
 alias zshconfig='psyche-edit "$PSYCHE_REPO_ROOT/zsh/.zshrc" && bash "$PSYCHE_REPO_ROOT/scripts/install.sh" --components shell && source "$HOME/.zshrc"'
