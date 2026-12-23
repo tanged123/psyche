@@ -79,7 +79,8 @@ class ReviewTests(unittest.TestCase):
                                 ({'changes': [{**group, 'files': []}]}, 'at least one path'),
                                 ({'diagram': {'kind': 'pie', 'steps': STEPS}}, 'sequence or flow'),
                                 ({'diagram': {'kind': 'flow', 'steps': STEPS * 7}}, '2 to 12 steps'),
-                                ({'diagram': {'kind': 'flow', 'steps': [{'from': 'A'}] * 2}}, r'steps\[0\].to')]:
+                                ({'diagram': {'kind': 'flow', 'steps': [{'from': 'A'}] * 2}}, r'steps\[0\].to'),
+                                ({'diagram': {'kind': 'flow', 'steps': [{**STEPS[0], 'reply': 'false'}] * 2}}, 'true or false')]:
             with self.subTest(change=change), self.assertRaisesRegex(review.ReviewError, message):
                 review.check_walkthrough({**WALKTHROUGH, **change}, PACKET)
         with self.assertRaisesRegex(review.ReviewError, 'or null'):
@@ -90,6 +91,7 @@ class ReviewTests(unittest.TestCase):
         table = review.render_walkthrough({**WALKTHROUGH, 'changes': [group]})
         self.assertTrue(table[-1].startswith('| **a\\|b**<br>'))
         self.assertTrue(table[-1].endswith('`5.py`, 2 more | one two |'))
+        self.assertEqual(review.code('a` [x](https://example.org) `b'), '`` a` [x](https://example.org) `b ``')
         steps = [{'from': 'A"]', 'to': 'B', 'label': 'x; y\n```'}, STEPS[0]]
         for kind in ('sequence', 'flow'):
             source = '\n'.join(review.mermaid({'kind': kind, 'steps': steps})[1:-1])

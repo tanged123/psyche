@@ -161,6 +161,14 @@ def check_walkthrough(walkthrough, packet):
     for index, step in enumerate(steps):
         for field in ('from', 'to', 'label'):
             check_text(step.get(field) if isinstance(step, dict) else None, f'diagram.steps[{index}].{field}')
+        if not isinstance(step.get('reply', False), bool):
+            raise ReviewError(f'walkthrough.json: diagram.steps[{index}].reply must be true or false')
+
+
+def code(name):
+    """A code span that a file name can't close."""
+    fence = '`' * (max(map(len, re.findall('`+', name)), default=0) + 1)
+    return f'{fence} {name} {fence}' if '`' in name else f'`{name}`'
 
 
 def mermaid(diagram):
@@ -187,7 +195,7 @@ def render_walkthrough(walkthrough):
 
     rows = []
     for change in walkthrough['changes']:
-        files = [f'`{cell(name)}`' for name in change['files'][:MAX_FILES_SHOWN]]
+        files = [code(cell(name)) for name in change['files'][:MAX_FILES_SHOWN]]
         hidden = len(change['files']) - len(files)
         if hidden:
             files.append(f'{hidden} more')
@@ -206,11 +214,11 @@ def build_review(packet, findings, walkthrough):
     kept = [finding for finding in findings if finding['verdict'] == 'confirmed']
     body = [f'{len(kept)} confirmed finding{"s" if len(kept) != 1 else ""} from a quick first pass.' if kept
             else 'Quick first pass: no confirmed problems.', '', *render_walkthrough(walkthrough)]
-    unproven = [f'- `{f["path"]}:{f["line"]}` {f["title"]}. {f["failure"]}' for f in findings if f['verdict'] == 'unproven']
+    unproven = [f'- {code(f["path"])} line {f["line"]}: {f["title"]}. {f["failure"]}' for f in findings if f['verdict'] == 'unproven']
     if unproven:
         body += ['', f'<details><summary>{len(unproven)} unproven, worth a look</summary>', '', *unproven, '', '</details>']
     if packet['skipped']:
-        names = [f'- `{name}`: {reason}' for name, reason in sorted(packet['skipped'].items())]
+        names = [f'- {code(name)}: {reason}' for name, reason in sorted(packet['skipped'].items())]
         body += ['', f'<details><summary>{len(names)} files not reviewed</summary>', '', *names, '', '</details>']
     body += ['', marker(packet['sha'])]
     return {
