@@ -56,10 +56,12 @@ if [[ -f $appearance ]]; then
         "$backup/obsidian-appearance.json" >"$appearance"
 fi
 # xdg-open splits the quoted shell command in Paper's launcher, which drops its paper:// sign-in link.
-if [[ -f /usr/share/applications/paper-desktop.desktop ]]; then
-    mkdir -p ~/.local/share/applications
-    sed 's|^Exec=.*|Exec=/opt/Paper/paper-desktop %U|' /usr/share/applications/paper-desktop.desktop \
-        >~/.local/share/applications/paper-desktop.desktop
+# The packaged launcher also turns the sandbox off where user namespaces are disabled; leave it alone there.
+paper=/usr/share/applications/paper-desktop.desktop
+if [[ -f $paper ]] && unshare -Ur true 2>/dev/null; then
+    override="$HOME/.local/share/applications/paper-desktop.desktop"
+    [[ ! -e $override ]] || cp -a "$override" "$backup/"
+    sed 's|^Exec=.*|Exec=/opt/Paper/paper-desktop %U|' "$paper" | install -Dm644 /dev/stdin "$override"
 fi
 omarchy default editor zed
 omarchy dock pinned folio omarchy-browser omarchy-terminal t3code dev.zed.Zed obsidian btop spotify discord
