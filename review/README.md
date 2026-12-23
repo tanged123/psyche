@@ -59,6 +59,7 @@ The reviewer runs on Linux and macOS.
 
    Require the `x-hub-signature-256` signature (hex, prefix `sha256=`) and use
    `{{headers.x-github-delivery}}` as the duplicate request key.
+   T3 Code keeps its own copy of the prompt, so update the task when `task.md` changes.
 2. Create a GitHub App with the task's URL and secret as its webhook, JSON
    payloads, the `Pull request` event and `Pull requests: write` permission.
    Allow any account to install it, so it covers both owners.
