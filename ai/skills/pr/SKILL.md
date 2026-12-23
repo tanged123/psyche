@@ -54,4 +54,6 @@ Blast radius, migration or rollout steps, how to revert. "Low: isolated to X" is
 5. Run `gh pr ready` only when the change is complete, its evidence is in the
    description and CI passes. Leaving draft starts the automated review, so don't
    do it with commits still to come.
-6. Address bot reviews (CodeRabbit, Codecov) by fixing or replying with a reason.
+6. Address bot reviews (`psyche-review`, CodeRabbit, Codecov) by fixing or replying
+   with a reason. Resolve a `psyche-review` thread once the bot replies "Addressed"
+   or "Understood"; it can't resolve threads itself. Leave human threads to them.
