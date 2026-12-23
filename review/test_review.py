@@ -12,6 +12,7 @@ import tempfile
 import unittest
 from unittest import mock
 
+import codecov
 import github
 import render
 import review
@@ -194,8 +195,71 @@ class ReviewTests(unittest.TestCase):
     def test_a_review_that_lost_the_race_is_not_posted(self):
         packet, stored = self.follow_up()
         settled = [{'id': 5, 'status': 'open'}]
-        with self.assertRaisesRegex(review.ReviewError, 'another run'):
-            self.run_post(packet, [], settled, [{**stored, 'body': render.state(NEXT, 1)}])
+        for body in (render.state(NEXT, 1), stored['body'] + '\nedited'):
+            with self.subTest(body=body), self.assertRaisesRegex(review.ReviewError, 'another run'):
+                self.run_post(packet, [], settled, [{**stored, 'body': body}])
+
+    def comparison(self, *codes):
+        lines = [{'number': {'head': index + 1}, 'value': f'+line {index + 1}', 'added': True, 'coverage': {'head': code}}
+                 for index, code in enumerate(codes)]
+        return {'head_commit': SHA, 'totals': {'patch': {'coverage': 50.0}}, 'files': [
+            {'name': {'head': 'a.py'}, 'lines': lines},
+            {'name': {'head': 'old.py'}, 'lines': [{**lines[1], 'added': False}]}]}
+
+    def test_only_changed_lines_without_a_full_hit_are_untested(self):
+        comparison = self.comparison(0, 1, 2, None)
+        self.assertEqual(codecov.patch_coverage(comparison, SHA), (50.0, {'a.py': {2: 'line 2', 3: 'line 3'}}))
+        with self.assertRaisesRegex(review.ReviewError, 'not bbb'):
+            codecov.patch_coverage(comparison, NEXT)
+
+    def reviewed(self):
+        packet = {**PACKET, 'skipped': {'x.lock': 'generated'}}
+        return {'id': 40, 'body': render.overview(packet, WALKTHROUGH, []), 'user': {'login': 'psyche-review[bot]'}}
+
+    def test_coverage_updates_the_review_and_survives_the_next_follow_up(self):
+        stored = self.reviewed()
+        line = render.coverage(SHA, 98.04, {'a.py': {2: 'x'}})
+        packet = {**PACKET, 'previous': review.previous_review([stored]), 'coverage': line}
+        finding = {**FINDING, 'severity': 'missing-test'}
+        created, updated = self.run_post(packet, [finding], reviews=[stored])
+        self.assertIn('Coverage on aaaaaaa: 1 new finding.', created[2]['body'])
+        body = updated[2]['body']
+        self.assertIn('98.04%, 1 changed line not fully tested', body)
+        self.assertIn('1 open finding.', body)
+        self.assertEqual(body.partition('### Walkthrough')[2], stored['body'].partition('### Walkthrough')[2])
+        later = {**PACKET, 'sha': NEXT, 'previous': review.previous_review([{**stored, 'body': body}])}
+        self.assertEqual(render.overview(later, WALKTHROUGH, []).count(line), 1)
+        with self.assertRaisesRegex(review.ReviewError, 'confirmed missing-test'):
+            self.run_post(packet, [FINDING], reviews=[stored])
+
+    def run_coverage(self, stored, *codes, head=SHA):
+        pull = {**PULL, 'number': 7, 'title': 'T', 'html_url': 'u', 'head': {**PULL['head'], 'sha': head}}
+
+        def pages(path):
+            return [pull] if '/commits/' in path else [stored] if '/reviews' in path else [changed('a.py', PATCH)]
+
+        with tempfile.TemporaryDirectory() as temp, mock.patch.object(review, 'gh_pages', pages), \
+                mock.patch.object(github, 'bot_threads', return_value=[]), mock.patch.object(review, 'checkout') as checkout, \
+                mock.patch.object(codecov, 'compare', return_value=self.comparison(*codes)), \
+                mock.patch.object(review, 'post') as post, contextlib.redirect_stdout(io.StringIO()):
+            try:
+                review.coverage('tanged123/demo', SHA, Path(temp), Path(temp))
+                skipped = None
+            except review.Skip as reason:
+                skipped = str(reason)
+            packets = list(Path(temp).glob('*-coverage/diff.patch'))
+            self.assertEqual([packet.read_text(encoding='utf-8') for packet in packets],
+                             [f'+++ a.py\n{PATCH}\n'] if checkout.called else [])
+            return skipped, post.called, checkout.called
+
+    def test_only_untested_changes_reach_the_reviewer(self):
+        stored = self.reviewed()
+        self.assertEqual(self.run_coverage(stored, 0, 1), (None, False, True))
+        self.assertEqual(self.run_coverage(stored, 0, 0), ('no untested changes to review; coverage recorded', True, False))
+        recorded = {**stored, 'body': render.coverage(SHA, 50.0, {}) + stored['body']}
+        self.assertEqual(self.run_coverage(recorded, 0, 0), ('this coverage is already recorded', False, False))
+        self.assertIn('no review', self.run_coverage({**stored, 'body': render.state(NEXT, 1)}, 0, 1)[0])
+        self.assertIn('not the latest', self.run_coverage(stored, 0, 1, head=NEXT)[0])
 
     @unittest.skipUnless(shutil.which('openssl'), 'needs openssl')
     def test_app_token_is_signed_with_the_key(self):

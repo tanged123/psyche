@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Prepare a pull request for review, and post the findings of the review.
 
-fetch reads GitHub as the logged-in gh user. post writes as the GitHub App in
-~/.config/psyche-review (app.json with app_id, and key.pem).
+fetch prepares the code review, coverage the check of untested lines. Both read GitHub
+as the logged-in gh user. post writes as the GitHub App in ~/.config/psyche-review
+(app.json with app_id, and key.pem).
 """
 import argparse
 import contextlib
@@ -15,6 +16,7 @@ import shutil
 import subprocess
 import sys
 
+import codecov
 import github
 from github import ReviewError, gh, gh_pages
 import render
@@ -211,8 +213,36 @@ def check_settled(settled, open_threads):
             raise ReviewError(f'settled.json: {item["id"]}: nobody replied, so it cannot be accepted; use open or fixed')
 
 
+def check_coverage_findings(findings):
+    for index, finding in enumerate(findings):
+        if finding['severity'] != 'missing-test' or finding['verdict'] != 'confirmed':
+            raise ReviewError(f'finding {index + 1}: a coverage finding must be a confirmed missing-test')
+
+
 def title_of(body):
     return re.sub(r'^\*\*[\w-]+: |\*\*$', '', body.split('\n')[0])
+
+
+def new_packet(state, name):
+    packet = state / name
+    if packet.exists():
+        shutil.rmtree(packet)
+    packet.mkdir(parents=True)
+    return packet
+
+
+def checkout(repo, sha, source):
+    """Clone one commit into source, and return a function that runs git there."""
+    def git(*command):
+        result = subprocess.run(['git', '-C', str(source), *command], capture_output=True, text=True, encoding='utf-8')
+        if result.returncode:
+            raise ReviewError(f'git {command[0]} failed: {result.stderr.strip()}')
+        return result.stdout
+
+    gh('repo', 'clone', repo, str(source), '--', '--quiet', '--depth=1', '--no-checkout')
+    git('fetch', '--quiet', '--depth=1', 'origin', sha)
+    git('checkout', '--quiet', '--detach', sha)
+    return git
 
 
 def fetch(repo, number, action, state, vault):
@@ -240,21 +270,8 @@ def fetch(repo, number, action, state, vault):
     note = vault / 'Agents/Memory/pr-review-lessons.md'
     learned = lessons(note.read_text(encoding='utf-8'), repo) if note.exists() else []
 
-    packet = state / f'{repo.replace("/", "-")}-{number}-{sha[:8]}'
-    if packet.exists():
-        shutil.rmtree(packet)
-    packet.mkdir(parents=True)
-    source = packet / 'src'
-
-    def git(*command):
-        result = subprocess.run(['git', '-C', str(source), *command], capture_output=True, text=True, encoding='utf-8')
-        if result.returncode:
-            raise ReviewError(f'git {command[0]} failed: {result.stderr.strip()}')
-        return result.stdout
-
-    gh('repo', 'clone', repo, str(source), '--', '--quiet', '--depth=1', '--no-checkout')
-    git('fetch', '--quiet', '--depth=1', 'origin', sha)
-    git('checkout', '--quiet', '--detach', sha)
+    packet = new_packet(state, f'{repo.replace("/", "-")}-{number}-{sha[:8]}')
+    git = checkout(repo, sha, packet / 'src')
     if previous:
         git('fetch', '--quiet', '--depth=1', 'origin', previous['sha'])
         (packet / 'since.patch').write_text(git('diff', previous['sha'], sha, '--', *sorted(changed)), encoding='utf-8')
@@ -277,6 +294,46 @@ def fetch(repo, number, action, state, vault):
                       'review': 'follow-up' if previous else 'first', 'open_findings': len(open_threads)}))
 
 
+def coverage(repo, sha, state, config):
+    """Record Codecov's result for a reviewed commit. Only untested changes need the reviewer."""
+    if repo.split('/')[0] not in OWNERS:
+        raise ReviewError(f'{repo} is not owned by {" or ".join(OWNERS)}; the bot only reviews those accounts')
+    pull = next((pull for pull in gh_pages(f'repos/{repo}/commits/{sha}/pulls?per_page=100')
+                 if pull['head']['sha'] == sha and pull['state'] == 'open'), None)
+    if not pull:
+        raise Skip(f'{sha[:8]} is not the latest commit of an open pull request')
+    check_reviewable(repo, pull)
+    number = pull['number']
+    previous = previous_review(gh_pages(f'repos/{repo}/pulls/{number}/reviews?per_page=100'))
+    if not previous or previous['sha'] != sha:
+        raise Skip(f'{sha[:8]} has no review to add coverage to')
+    percent, missed = codecov.patch_coverage(codecov.compare(repo, number), sha)
+    line = render.coverage(sha, percent, missed)
+    if line in previous['body']:
+        raise Skip('this coverage is already recorded')
+
+    patches = {file['filename']: file.get('patch') or '' for file in gh_pages(f'repos/{repo}/pulls/{number}/files?per_page=100')}
+    lines = {path: sorted(commentable_lines(patches.get(path, '')) & missed[path].keys()) for path in missed}
+    lines = {path: numbers for path, numbers in lines.items() if numbers}
+    open_threads, settled = describe_threads(github.bot_threads(repo, number))
+    packet = new_packet(state, f'{repo.replace("/", "-")}-{number}-{sha[:8]}-coverage')
+    (packet / 'packet.json').write_text(json.dumps({
+        'repo': repo, 'number': number, 'sha': sha, 'lines': lines, 'coverage': line, 'previous': previous,
+        'follow_ups': previous['follow_ups'], 'open': open_threads, 'settled': settled,
+    }, indent=1), encoding='utf-8')
+    if not lines:
+        (packet / 'findings.json').write_text('[]', encoding='utf-8')
+        with posting_lock(state):
+            post(packet, config, dry_run=False)
+        raise Skip('no untested changes to review; coverage recorded')
+    checkout(repo, sha, packet / 'src')
+    (packet / 'uncovered.md').write_text('\n'.join(
+        text for path in lines for text in (f'# {path}', '', *(f'{n}: {missed[path][n]}' for n in lines[path]), '')), encoding='utf-8')
+    (packet / 'diff.patch').write_text(''.join(f'+++ {path}\n{patches[path]}\n' for path in lines), encoding='utf-8')
+    print(json.dumps({'packet': str(packet), 'thread_title': f'{repo.split("/")[1]} #{number}: {pull["title"]} (coverage)',
+                      'url': pull['html_url'], 'untested_lines': sum(map(len, lines.values()))}))
+
+
 @contextlib.contextmanager
 def posting_lock(folder):
     """One post at a time on this machine; the system releases it if the process dies."""
@@ -292,11 +349,17 @@ def post(packet_dir, config, dry_run):
         except (OSError, ValueError) as error:
             raise ReviewError(f'{name} cannot be read: {error}') from error
 
-    packet, findings, walkthrough = read('packet.json'), read('findings.json'), read('walkthrough.json')
-    settled = read('settled.json') if packet['open'] else []
+    packet, findings = read('packet.json'), read('findings.json')
+    measured = packet.get('coverage')
     check_findings(findings, packet['lines'])
-    check_walkthrough(walkthrough, packet)
-    check_settled(settled, packet['open'])
+    if measured:
+        check_coverage_findings(findings)
+        settled = [{'id': thread['id'], 'status': 'open'} for thread in packet['open']]
+    else:
+        walkthrough = read('walkthrough.json')
+        settled = read('settled.json') if packet['open'] else []
+        check_walkthrough(walkthrough, packet)
+        check_settled(settled, packet['open'])
     repo, number, sha, previous = packet['repo'], packet['number'], packet['sha'], packet['previous']
     confirmed = [finding for finding in findings if finding['verdict'] == 'confirmed']
     titles = {thread['id']: title_of(thread['finding']) for thread in packet['open']}
@@ -308,6 +371,8 @@ def post(packet_dir, config, dry_run):
     extra = render.unproven(findings)
 
     def overview(new):
+        if measured:
+            return render.update_header(packet, statuses + new, measured)
         body = render.overview(packet, walkthrough, statuses + new)
         return '\n'.join([body, *(render.unproven_block(packet['previous']['body']) if previous else extra)])
 
@@ -319,13 +384,13 @@ def post(packet_dir, config, dry_run):
     pulls = f'repos/{repo}/pulls/{number}'
     token = github.installation_token(repo, config)
     current = previous_review(github.pages(f'{pulls}/reviews', token))
-    if (current and current['sha']) != (previous and previous['sha']):
+    if current != previous:
         raise ReviewError('another run reviewed this pull request since fetch; start again from fetch')
 
     url = f'https://github.com/{repo}/pull/{number}#pullrequestreview-{previous["id"]}' if previous else None
     new = []
     if not previous or comments or extra:
-        follow_up = [f'Follow-up on {sha[:7]}: {len(comments)} new finding{"s" if len(comments) != 1 else ""}.', *extra]
+        follow_up = [f'{"Coverage" if measured else "Follow-up"} on {sha[:7]}: {len(comments)} new finding{"s" if len(comments) != 1 else ""}.', *extra]
         posted = github.call('POST', f'{pulls}/reviews', token, {
             'commit_id': sha, 'event': 'COMMENT', 'body': '\n'.join(follow_up) if previous else overview(unposted),
             'comments': comments})
@@ -337,7 +402,8 @@ def post(packet_dir, config, dry_run):
     github.call('PUT', f'{pulls}/reviews/{previous["id"] if previous else posted["id"]}', token,
                 {'body': overview(new)})
     print(url)
-    shutil.rmtree(packet_dir / 'src')
+    if (packet_dir / 'src').exists():
+        shutil.rmtree(packet_dir / 'src')
 
 
 def main():
@@ -347,17 +413,23 @@ def main():
     fetching.add_argument('repo', help='owner/name')
     fetching.add_argument('number', type=int)
     fetching.add_argument('action', choices=ACTIONS, help='what happened to the pull request')
+    covering = commands.add_parser('coverage', help='record Codecov results and write a packet if changes are untested')
+    covering.add_argument('repo', help='owner/name')
+    covering.add_argument('sha', help='full commit id')
     posting = commands.add_parser('post', help='post the JSON files the reviewer wrote in the packet')
     posting.add_argument('packet', type=Path)
     posting.add_argument('--dry-run', action='store_true', help='print the result instead of posting it')
     args = parser.parse_args()
+    state, config = Path.home() / '.local/state/psyche/reviews', Path.home() / '.config/psyche-review'
     try:
         if args.command == 'fetch':
-            fetch(args.repo, args.number, args.action, Path.home() / '.local/state/psyche/reviews',
+            fetch(args.repo, args.number, args.action, state,
                   Path(os.environ.get('PSYCHE_BRAIN', Path.home() / 'Documents/obsidian')))
+        elif args.command == 'coverage':
+            coverage(args.repo, args.sha, state, config)
         else:
             with posting_lock(args.packet.parent):
-                post(args.packet, Path.home() / '.config/psyche-review', args.dry_run)
+                post(args.packet, config, args.dry_run)
     except Skip as reason:
         print(f'skip: {reason}')
     except ReviewError as error:

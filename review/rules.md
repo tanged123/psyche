@@ -61,6 +61,24 @@ depends on something the packet can't show.
 Every field is required. `path` and `line` must appear under `lines` in
 `packet.json`.
 
+## Coverage
+
+A packet with `coverage` in `packet.json` is not a code review: skip the other
+sections except the finding format, and write only `findings.json`. `uncovered.md`
+lists the changed lines that tests don't fully run, and `diff.patch` shows how
+their files changed. Read the code in `src/`.
+
+Only behavior this pull request adds or changes counts. Skip lines it merely
+renames, moves or reformats, even when they were never tested. Then report a
+`missing-test` only where a mistake would go unnoticed and matter: wrong numbers, lost data, a broken error path, a skipped safety check. Name
+the input to test and the result to expect in `fix`. Use one finding for each
+missing test, not for each line, and `confirmed` as the verdict. Look for an
+existing test first, because a report can miss one that ran in another job.
+
+Accessors, trivial branches, unreachable guards and debug output need no test. Never
+ask for a test only to raise the number, and never repeat a finding under `open` or
+`settled`. `[]` is a normal result.
+
 ## Walkthrough
 
 Help a reader understand the change before opening the diff. Write
