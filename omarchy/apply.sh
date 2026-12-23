@@ -40,6 +40,14 @@ if [[ -n ${1:-} ]]; then
 fi
 omarchy font set "FiraCode Nerd Font"
 omarchy theme set september-steel
+appearance="${PSYCHE_BRAIN:-$HOME/Documents/obsidian}/.obsidian/appearance.json"
+if [[ -f $appearance ]]; then
+    omarchy-theme-set-obsidian
+    cp "$appearance" "$backup/obsidian-appearance.json"
+    jq --arg font "FiraCode Nerd Font" '. + {theme: "obsidian", cssTheme: "Omarchy", accentColor: "",
+        interfaceFontFamily: $font, textFontFamily: $font, monospaceFontFamily: $font}' \
+        "$backup/obsidian-appearance.json" >"$appearance"
+fi
 omarchy default editor zed
 omarchy dock pinned folio omarchy-browser omarchy-terminal t3code dev.zed.Zed obsidian btop spotify discord
 # Windows float with native title bars; workspaces that already hold windows keep their layout.
