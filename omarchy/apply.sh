@@ -10,6 +10,7 @@ mkdir -p "$backup"
 cp -a ~/.config/hypr ~/.config/omarchy/shell.json "$backup/"
 echo "Backup: $backup"
 
+install -D "$here/bin/omarchy-agent" ~/.local/share/psyche/bin/omarchy-agent
 cp "$here/hypr/psyche.lua" "$here/hypr/psyche-titlebars.lua" "$here/hypr/hyprsunset.conf" ~/.config/hypr/
 grep -qF 'require("hypr.psyche-titlebars")' ~/.config/hypr/hyprland.lua ||
     sed -i '/^require("default.hypr.toggles")/i require("hypr.psyche-titlebars")\n' ~/.config/hypr/hyprland.lua
@@ -47,3 +48,4 @@ mkdir -p ~/.config/omarchy/plugins
 cp -r "$here/plugins/psyche.window-switcher" ~/.config/omarchy/plugins/
 omarchy-shell shell rescanPlugins
 omarchy plugin enable psyche.window-switcher
+omarchy restart shell >/dev/null 2>&1 </dev/null # Picks up the new PATH.
