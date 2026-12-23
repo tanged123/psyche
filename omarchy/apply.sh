@@ -38,14 +38,21 @@ if [[ -n ${1:-} ]]; then
             -quality 94 "$theme/backgrounds/${name// /-}-dark.jpg"
     done
 fi
-omarchy font set "FiraCode Nerd Font"
+code_font="FiraCode Nerd Font"
+text_font="Fira Sans"
+omarchy pkg add ttf-fira-sans
+omarchy font set "$code_font"
+# Omarchy's T3 Code styling makes all text monospace; keep that for code only.
+mkdir -p ~/.config/omarchy/themed
+sed "s/--font-sans: monospace, monospace;/--font-sans: \"$text_font\", sans-serif;/" \
+    "${OMARCHY_PATH:-/usr/share/omarchy}/default/themed/t3code.css.tpl" >~/.config/omarchy/themed/t3code.css.tpl
 omarchy theme set september-steel
 appearance="${PSYCHE_BRAIN:-$HOME/Documents/obsidian}/.obsidian/appearance.json"
 if [[ -f $appearance ]]; then
     omarchy-theme-set-obsidian
     cp "$appearance" "$backup/obsidian-appearance.json"
-    jq --arg font "FiraCode Nerd Font" '. + {theme: "obsidian", cssTheme: "Omarchy", accentColor: "",
-        interfaceFontFamily: $font, textFontFamily: $font, monospaceFontFamily: $font}' \
+    jq --arg code "$code_font" --arg text "$text_font" '. + {theme: "obsidian", cssTheme: "Omarchy", accentColor: "",
+        interfaceFontFamily: $text, textFontFamily: $text, monospaceFontFamily: $code}' \
         "$backup/obsidian-appearance.json" >"$appearance"
 fi
 omarchy default editor zed
