@@ -19,7 +19,8 @@ if [[ -n ${errors//[[:space:]]/} ]]; then
     printf '%s\nRestore with: cp -a %q/hypr/. ~/.config/hypr/\n' "$errors" "$backup" >&2
     exit 1
 fi
-omarchy restart hyprsunset
+# Detached from this script's output, or it dies on its next log line.
+omarchy restart hyprsunset >/dev/null 2>&1 </dev/null
 
 theme="$HOME/.config/omarchy/themes/september-steel"
 mkdir -p "$theme/backgrounds" ~/.config/zed/themes
