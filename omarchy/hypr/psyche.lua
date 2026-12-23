@@ -65,7 +65,9 @@ end
 
 o.rebind("ALT + TAB", "Switch window (most recent first)", alt_tab(1))
 o.rebind("ALT + SHIFT + TAB", "Switch window backwards", alt_tab(-1))
-hl.bind("ALT + Alt_L", function() walk = nil end, { release = true, ignore_mods = true, non_consuming = true, transparent = true })
+for _, key in ipairs({ "Alt_L", "Alt_R" }) do
+  hl.bind("ALT + " .. key, function() walk = nil end, { release = true, ignore_mods = true, non_consuming = true, transparent = true })
+end
 
 local function maximize_toggle()
   hl.dispatch(hl.dsp.window.fullscreen({ mode = "maximized" }))
