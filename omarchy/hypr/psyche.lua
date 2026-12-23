@@ -1,7 +1,7 @@
 -- Psyche desktop: ultrawide layout, evening color temperature and Windows-style keys.
--- Ultrawide layout: the main window sits in the middle with side columns once
--- three windows are open. Two windows split side by side; a lone window is
--- centered at 16:9 rather than stretched across 3440px.
+-- Ultrawide layout: never more than two columns. The main window takes the left
+-- half and the rest stack on the right; a lone window stays centered at 16:9
+-- rather than stretched across 3440px.
 hl.config({
   general = {
     layout = "master",
@@ -9,9 +9,7 @@ hl.config({
     gaps_out = 10,
   },
   master = {
-    orientation = "center",
-    slave_count_for_center_master = 2,
-    center_master_fallback = "left",
+    orientation = "left",
     mfact = 0.5,
     new_status = "slave",
   },
@@ -125,8 +123,8 @@ o.rebind("SUPER + L", "Lock", "omarchy-system-lock")
 o.rebind("SUPER + CTRL + L", "Cycle workspace layout", "omarchy-hyprland-workspace-layout-toggle")
 o.rebind("CTRL + SHIFT + ESCAPE", "System monitor", { tui = "btop", focus = true })
 
--- Center-column layout: promote the focused window to the middle.
-o.rebind("SUPER + J", "Make this the main (center) window", hl.dsp.layout("swapwithmaster"))
+-- Promote the focused window to the left half.
+o.rebind("SUPER + J", "Make this the main (left) window", hl.dsp.layout("swapwithmaster"))
 
 -- T3 Code is the coding agent.
 o.rebind("SUPER + SHIFT + CTRL + A", "T3 Code", "omarchy-launch-or-focus com.t3tools.T3Code 'uwsm-app -- t3code.desktop'")
