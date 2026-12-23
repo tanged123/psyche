@@ -36,4 +36,5 @@ test that makes the failure impossible, and drop it if you find one. `verdict` i
 `confirmed` if you traced the failure through the code, or `unproven` if it
 depends on something the packet can't show.
 
-`path` and `line` must appear under `lines` in `packet.json`.
+Every field is required. `path` and `line` must appear under `lines` in
+`packet.json`.
