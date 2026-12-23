@@ -104,6 +104,24 @@ end
 
 -- Win+Left/Right: a floating window takes that half of the screen, a tiled one swaps.
 local GAP, TITLEBAR = 10, 30
+local function fill_half(window, side)
+  local monitor = window.monitor
+  local reserved = monitor.reserved or {}
+  local left = monitor.x + (reserved.left or 0)
+  local top = monitor.y + (reserved.top or 0)
+  local width = math.floor(monitor.width / monitor.scale) - (reserved.left or 0) - (reserved.right or 0)
+  local height = math.floor(monitor.height / monitor.scale) - (reserved.top or 0) - (reserved.bottom or 0)
+  local half = math.floor((width - GAP * 3) / 2)
+  local target = "address:" .. window.address
+  hl.dispatch(hl.dsp.window.resize({ x = half, y = height - GAP * 2 - TITLEBAR, relative = false, window = target }))
+  hl.dispatch(hl.dsp.window.move({
+    x = left + GAP + (side == "r" and half + GAP or 0),
+    y = top + GAP + TITLEBAR,
+    relative = false,
+    window = target,
+  }))
+end
+
 local function snap(side)
   return function()
     local window = hl.get_active_window()
@@ -113,23 +131,44 @@ local function snap(side)
       return
     end
     if window.fullscreen and window.fullscreen ~= 0 then maximize_toggle() end
-    local monitor = window.monitor
-    local reserved = monitor.reserved or {}
-    local left = monitor.x + (reserved.left or 0)
-    local top = monitor.y + (reserved.top or 0)
-    local width = math.floor(monitor.width / monitor.scale) - (reserved.left or 0) - (reserved.right or 0)
-    local height = math.floor(monitor.height / monitor.scale) - (reserved.top or 0) - (reserved.bottom or 0)
-    local half = math.floor((width - GAP * 3) / 2)
-    local target = "address:" .. window.address
-    hl.dispatch(hl.dsp.window.resize({ x = half, y = height - GAP * 2 - TITLEBAR, relative = false, window = target }))
-    hl.dispatch(hl.dsp.window.move({
-      x = left + GAP + (side == "r" and half + GAP or 0),
-      y = top + GAP + TITLEBAR,
-      relative = false,
-      window = target,
-    }))
+    fill_half(window, side)
   end
 end
+
+-- Dragging a window against the left or right edge fills that half; the top edge
+-- maximizes. Title bars keep the button release to themselves, so a drag shows only
+-- as a window moving in step with the pointer, and the snap happens at the edge.
+local EDGE, last = 3, nil
+local function edge_snap()
+  local cursor = hl.get_cursor_pos()
+  if not cursor or (last and cursor.x == last.x and cursor.y == last.y) then return end
+  local window = hl.get_active_window()
+  if not window or not window.floating or (window.fullscreen or 0) ~= 0 then
+    last = nil
+    return
+  end
+  local now = { x = cursor.x, y = cursor.y, address = window.address, wx = window.at.x, wy = window.at.y, w = window.size.x, h = window.size.y }
+  local before = last
+  last = now
+  if not before or before.address ~= now.address or before.w ~= now.w or before.h ~= now.h then return end
+  local dx, dy = now.wx - before.wx, now.wy - before.wy
+  local in_step = (dx ~= 0 or dy ~= 0)
+    and math.abs(dx - (now.x - before.x)) <= 2 and math.abs(dy - (now.y - before.y)) <= 2
+  if not in_step then return end
+
+  local monitor = window.monitor
+  local x, y = now.x - monitor.x, now.y - monitor.y
+  local side = x <= EDGE and "l" or x >= monitor.width / monitor.scale - 1 - EDGE and "r" or nil
+  if not side and y > EDGE then return end
+  hl.dispatch(hl.dsp.window.drag()) -- Outside a key press this ends the drag.
+  if side then
+    fill_half(window, side)
+  else
+    maximize_toggle()
+  end
+  last = nil
+end
+hl.timer(edge_snap, { type = "repeat", timeout = 40 })
 
 -- Win+D goes to an empty workspace and back; nothing is moved or minimized.
 local function show_desktop()
