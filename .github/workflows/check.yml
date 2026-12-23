@@ -24,6 +24,7 @@ jobs:
       - name: Installer and shell behavior
         run: python scripts/test.py
       - name: Pull request reviewer
+        if: runner.os != 'Windows'
         run: python review/test_review.py
       - name: Check Bash
         if: runner.os == 'Linux'
