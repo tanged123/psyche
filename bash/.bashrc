@@ -236,13 +236,23 @@ alias gwipe='git-nuke'
 # -----------------------------------------------------------
 # 7. STARSHIP INIT
 # -----------------------------------------------------------
-if [[ ${TERM:-dumb} != dumb ]] && command -v starship >/dev/null 2>&1; then
+if [[ ${TERM:-dumb} != dumb ]] && ! declare -F starship_precmd >/dev/null && command -v starship >/dev/null 2>&1; then
     eval "$(starship init bash)"
 fi
 
 # 8. CONFIG HELPERS
+# Edit files in the installed GUI editor and wait for it to close.
+function psyche-edit() {
+    if command -v code >/dev/null 2>&1; then
+        code --wait "$@"
+    elif command -v zeditor >/dev/null 2>&1; then
+        zeditor --wait "$@"
+    else
+        "${EDITOR:-vi}" "$@"
+    fi
+}
 # Quickly edit this file (the repo version, not the local loader)
-alias bashconfig='code --wait "$PSYCHE_REPO_ROOT/bash/.bashrc" && bash "$PSYCHE_REPO_ROOT/scripts/install.sh" --components shell && source "$HOME/.bashrc"'
+alias bashconfig='psyche-edit "$PSYCHE_REPO_ROOT/bash/.bashrc" && bash "$PSYCHE_REPO_ROOT/scripts/install.sh" --components shell && source "$HOME/.bashrc"'
 alias reload='source "$HOME/.bashrc"'
 
 # Helper to remember aliases: 'aliases git' shows all git aliases

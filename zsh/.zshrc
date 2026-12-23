@@ -222,7 +222,16 @@ if [[ ${TERM:-dumb} != dumb ]] && command -v starship >/dev/null 2>&1; then
 fi
 
 # 8. CONFIG HELPERS
-alias zshconfig='code --wait "$PSYCHE_REPO_ROOT/zsh/.zshrc" && bash "$PSYCHE_REPO_ROOT/scripts/install.sh" --components shell && source "$HOME/.zshrc"'
+function psyche-edit() {
+    if command -v code >/dev/null 2>&1; then
+        code --wait "$@"
+    elif command -v zeditor >/dev/null 2>&1; then
+        zeditor --wait "$@"
+    else
+        "${EDITOR:-vi}" "$@"
+    fi
+}
+alias zshconfig='psyche-edit "$PSYCHE_REPO_ROOT/zsh/.zshrc" && bash "$PSYCHE_REPO_ROOT/scripts/install.sh" --components shell && source "$HOME/.zshrc"'
 alias reload='source "$HOME/.zshrc"'
 
 function aliases() {
