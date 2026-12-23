@@ -51,7 +51,7 @@ def read_text(path):
     return text.replace('\r\n', '\n'), encoding, newline
 
 
-def managed(text, body, markdown=False):
+def managed(text, body, markdown=False, last=False):
     start, end = ('<!-- psyche:start -->', '<!-- psyche:end -->') if markdown else (
         '# >>> psyche >>>', '# <<< psyche <<<')
     if text.count(start) != text.count(end) or text.count(start) > 1:
@@ -63,6 +63,8 @@ def managed(text, body, markdown=False):
         if count != 1:
             raise ValueError('Psyche markers must be on separate lines and in order')
         return text
+    if last and text.strip():
+        return text.rstrip('\n') + '\n\n' + block
     # Defaults precede machine overrides, and Bash's usual early return.
     return block + text
 
@@ -107,6 +109,9 @@ def make_plan(args):
     agents = location(args.agents_home, 'AGENTS_HOME', home / '.agents')
     zsh_dir = location(args.zsh_dir, 'ZDOTDIR', home)
     state = home / '.local/state/psyche'
+    # Omarchy seeds these files with distro defaults, not the user's choices, so
+    # Psyche's shell, Git and tmux settings load after them.
+    omarchy = (home / '.local/state/omarchy').is_dir()
     plan = {}
     snippets = []
 
@@ -148,7 +153,9 @@ def make_plan(args):
         add(path, (ROOT / relative).read_bytes(), relative)
         return path
 
-    def merge(path, body, relative=None, kind='shell', markdown=False, shell=False):
+    def merge(path, body, relative=None, kind='shell', markdown=False, shell=False, last=False):
+        if markdown and path.is_symlink() and absolute(path.resolve()) == absolute((agents / 'AGENTS.md').resolve()):
+            path = agents / 'AGENTS.md'  # One shared rules file, linked into each agent's home.
         legacy_link = known_link(path, relative)
         if (path.is_symlink() and not legacy_link) or args.manual:
             keep(path, body)
@@ -163,7 +170,7 @@ def make_plan(args):
             return
         if relative:
             text = remove_legacy(text, relative, kind)
-        result = managed(text, body, markdown).replace('\n', newline).encode(encoding)
+        result = managed(text, body, markdown, last).replace('\n', newline).encode(encoding)
         add(path, result, relative)
 
     components = args.components or ['shell', 'git', 'prompt', 'ai'] + ([] if os.name == 'nt' else ['tmux', 'terminal'])
@@ -173,7 +180,7 @@ def make_plan(args):
                 shell = relative.split('/')[0]
                 copy(f'{shell}/extras.{shell}rc')
                 source = shlex.quote(str(copy(relative)))
-                merge(dest, f'PSYCHE_REPO_ROOT={shlex.quote(str(ROOT))}\n[ ! -f {source} ] || . {source}', relative, shell=True)
+                merge(dest, f'PSYCHE_REPO_ROOT={shlex.quote(str(ROOT))}\n[ ! -f {source} ] || . {source}', relative, shell=True, last=omarchy)
             if platform.system() == 'Darwin':
                 login = next((home / name for name in ['.bash_profile', '.bash_login', '.profile']
                               if (home / name).exists()), home / '.bash_profile')
@@ -194,7 +201,7 @@ def make_plan(args):
         if not git_default.exists() and (config / 'git/config').exists():
             git_default = config / 'git/config'
         git_config = location(None, 'GIT_CONFIG_GLOBAL', git_default)
-        merge(git_config, body, 'git/.gitconfig', 'git')
+        merge(git_config, body, 'git/.gitconfig', 'git', last=omarchy)
         old_ignore = home / '.gitignore_global'
         if not args.manual and old_ignore.is_symlink() and is_legacy(absolute(old_ignore.parent / os.readlink(old_ignore)), 'git/.gitignore_global'):
             copy('git/.gitignore_global', old_ignore)
@@ -215,12 +222,22 @@ def make_plan(args):
         if not target.exists():
             target = config / 'ghostty/config'
         merge(target, (ROOT / 'ghostty/config').read_text(encoding='utf-8'))
-        merge(config / 'kitty/kitty.conf', (ROOT / 'kitty/kitty.conf').read_text(encoding='utf-8'))
+        kitty = (ROOT / 'kitty/kitty.conf').read_text(encoding='utf-8')
+        if omarchy:
+            # `omarchy font set` owns the font; its tools find kitty by socket name.
+            kitty = re.sub(r'^(?:font_family|listen_on) .*\n', '', kitty, flags=re.M)
+        merge(config / 'kitty/kitty.conf', kitty)
     if 'tmux' in components:
         if os.name == 'nt':
             raise ValueError('tmux is supported in Linux/WSL, not native Windows')
         source = copy('tmux/.tmux.conf')
-        merge(home / '.tmux.conf', 'source-file ' + shlex.quote(str(source)), 'tmux/.tmux.conf', 'tmux')
+        target = home / '.tmux.conf'
+        # tmux reads only the first of these it finds; a new ~/.tmux.conf would hide the other.
+        if not (target.exists() or target.is_symlink()) and (config / 'tmux/tmux.conf').exists():
+            target = config / 'tmux/tmux.conf'
+        body = 'source-file ' + shlex.quote(str(source))
+        body += '\nbind r source-file ' + shlex.quote(str(target)) + ' \\; display "Reloaded!"'
+        merge(target, body, 'tmux/.tmux.conf', 'tmux', last=omarchy)
     if 'ai' in components:
         if (codex / 'AGENTS.override.md').exists():
             print(f'Notice: {codex / "AGENTS.override.md"} takes precedence over AGENTS.md.', file=sys.stderr)

@@ -274,6 +274,30 @@ class InstallerTests(unittest.TestCase):
         self.assertFalse((self.home / '.gitconfig').exists())
         self.assertTrue(path.read_text(encoding='utf-8').endswith('[pull]\n ff = false\n'))
 
+    @unittest.skipIf(os.name == 'nt', 'Omarchy is Linux')
+    def test_omarchy_defaults_yield_to_psyche(self):
+        (self.home / '.local/state/omarchy').mkdir(parents=True)
+        rules = self.write('.agents/AGENTS.md', 'shared rules\n')
+        for link in ['.claude/CLAUDE.md', '.codex/AGENTS.md']:
+            (self.home / link).parent.mkdir(parents=True)
+            (self.home / link).symlink_to(rules)
+        bashrc = self.write('.bashrc', 'alias gs=distro\n')
+        git = self.write('.config/git/config', '[init]\n\tdefaultBranch = master\n[pull]\n\trebase = true\n')
+        tmux = self.write('.config/tmux/tmux.conf', 'set -g prefix C-Space\n')
+        kitty = self.write('.config/kitty/kitty.conf', 'include theme.conf\n')
+        self.run_install('--adopt-shell')
+        for path in [bashrc, git, tmux]:
+            self.assertTrue(path.read_text(encoding='utf-8').endswith('# <<< psyche <<<\n'), path)
+        for key, value in [('init.defaultBranch', 'main'), ('pull.rebase', 'false')]:
+            got = subprocess.run(['git', 'config', '--includes', '--file', str(git), key], capture_output=True, text=True)
+            self.assertEqual(got.stdout.strip(), value)
+        self.assertFalse((self.home / '.tmux.conf').exists(), 'would hide ~/.config/tmux/tmux.conf')
+        self.assertNotRegex(kitty.read_text(encoding='utf-8'), r'(?m)^(font_family|listen_on)')
+        self.assertTrue((self.home / '.claude/CLAUDE.md').is_symlink())
+        self.assertEqual(rules.read_text(encoding='utf-8').count('<!-- psyche:start -->'), 1)
+        self.run_install('--adopt-shell')
+        self.assertEqual(len(self.backups()), 1)
+
     def test_codex_override_is_reported(self):
         self.write('.codex/AGENTS.override.md', 'Special profile\n')
         result = self.run_install('--components', 'ai')
