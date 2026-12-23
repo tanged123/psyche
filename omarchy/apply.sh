@@ -65,7 +65,7 @@ if [[ -f $paper ]] && unshare -Ur true 2>/dev/null; then
     [[ ! -e $override ]] || cp -a "$override" "$backup/"
     sed 's|^Exec=.*|Exec=/opt/Paper/paper-desktop %U|' "$paper" | install -Dm644 /dev/stdin "$override"
 elif [[ -f $override ]] && grep -qx 'Exec=/opt/Paper/paper-desktop %U' "$override"; then
-    rm "$override"
+    mv "$override" "$backup/"
 fi
 omarchy default editor zed
 omarchy dock pinned folio omarchy-browser omarchy-terminal t3code dev.zed.Zed obsidian btop spotify discord
