@@ -121,6 +121,7 @@
                 git
                 bashInteractive
                 zsh
+                rclone
                 shellcheck
               ];
             }

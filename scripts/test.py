@@ -355,6 +355,30 @@ class InstallerTests(unittest.TestCase):
         for args in [('--agent', 'grok'), ('--agent', 'claude', '--app-id=org.omarchy.claude'), ('--pick', '--continue'), ('--inline', '--prompt', 'x')]:
             self.assertEqual(run(*args), f'[omarchy-agent] {" ".join(args)}\n')
 
+    @unittest.skipUnless(os.name == 'posix' and shutil.which('rclone'), 'needs rclone')
+    def test_brain_sync_keeps_obsidian_looks_per_machine(self):
+        drive, vault = Path(self.temp.name) / 'drive', Path(self.temp.name) / 'vault'
+        for side in [drive, vault]:
+            (side / '.obsidian/themes/Omarchy').mkdir(parents=True)
+            (side / '.obsidian/appearance.json').write_text(side.name, encoding='utf-8')
+            (side / f'{side.name}.md').write_text('note', encoding='utf-8')
+        theme = vault / '.obsidian/themes/Omarchy/theme.css'
+        theme.write_text('colors', encoding='utf-8')
+        env = {**os.environ, 'HOME': str(self.home), 'XDG_CACHE_HOME': str(self.home / 'cache'),
+               'PSYCHE_BRAIN_REMOTE': str(drive), 'PSYCHE_BRAIN': str(vault)}
+        stubs = Path(self.temp.name) / 'stubs'
+        stubs.mkdir()
+        (stubs / 'systemctl').write_text('#!/bin/sh\n', encoding='utf-8')
+        (stubs / 'systemctl').chmod(0o755)
+        env['PATH'] = f'{stubs}{os.pathsep}{env["PATH"]}'
+        for command in ['setup', 'sync']:
+            subprocess.run(['bash', str(ROOT / 'scripts/brain-sync.sh'), command], env=env, capture_output=True, check=True)
+        for side in [drive, vault]:
+            self.assertEqual((side / '.obsidian/appearance.json').read_text(encoding='utf-8'), side.name)
+            self.assertTrue((side / 'drive.md').exists() and (side / 'vault.md').exists())
+        self.assertTrue(theme.exists())
+        self.assertFalse((drive / '.obsidian/themes/Omarchy/theme.css').exists())
+
     def test_codex_override_is_reported(self):
         self.write('.codex/AGENTS.override.md', 'Special profile\n')
         result = self.run_install('--components', 'ai')
