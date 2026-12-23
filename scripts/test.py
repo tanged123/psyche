@@ -103,10 +103,10 @@ class InstallerTests(unittest.TestCase):
         kitty = self.write('.config/kitty/kitty.conf', 'font_size 15.0\n')
         self.run_install('--components', 'terminal')
         self.assertTrue(path.read_text(encoding='utf-8').endswith('font-size = 16\n'))
-        self.assertIn('background = #1e1e2e', path.read_text(encoding='utf-8'))
+        self.assertIn('background = #252930', path.read_text(encoding='utf-8'))
         self.assertFalse((path.parent / 'config').exists())
         self.assertTrue(kitty.read_text(encoding='utf-8').endswith('font_size 15.0\n'))
-        self.assertIn('background #1e1e2e', kitty.read_text(encoding='utf-8'))
+        self.assertIn('background #252930', kitty.read_text(encoding='utf-8'))
         self.run_install('--components', 'terminal')
         self.assertEqual(len(self.backups()), 1)
 
