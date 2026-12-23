@@ -1,5 +1,6 @@
 -- Psyche desktop: ultrawide layout, evening color temperature and Windows-style keys.
--- Ultrawide layout: never more than two columns. The main window takes the left
+-- Windows float by default (apply.sh). A workspace switched to tiling never has more
+-- than two columns: the main window takes the left
 -- half and the rest stack on the right; a lone window stays centered at 16:9
 -- rather than stretched across 3440px.
 hl.config({
@@ -18,9 +19,13 @@ hl.config({
   },
 })
 
--- Click to focus. The bar's window buttons act on the focused window, so crossing
--- another window on the way to them must not change it.
+-- Click to focus, so overlapping windows stay put under the pointer.
 hl.config({ input = { follow_mouse = 2 } })
+
+-- Chromium's tab strip has no window buttons, so it takes a title bar too.
+if hl.plugin and hl.plugin.hyprbars then
+  hl.window_rule({ match = { class = o.chromium_browsers }, ["hyprbars:no_bar"] = false })
+end
 
 o.launch_on_start("hyprsunset")
 
@@ -97,6 +102,35 @@ local function step_down()
   end
 end
 
+-- Win+Left/Right: a floating window takes that half of the screen, a tiled one swaps.
+local GAP, TITLEBAR = 10, 30
+local function snap(side)
+  return function()
+    local window = hl.get_active_window()
+    if not window then return end
+    if not window.floating then
+      hl.dispatch(hl.dsp.window.swap({ direction = side }))
+      return
+    end
+    if window.fullscreen and window.fullscreen ~= 0 then maximize_toggle() end
+    local monitor = window.monitor
+    local reserved = monitor.reserved or {}
+    local left = monitor.x + (reserved.left or 0)
+    local top = monitor.y + (reserved.top or 0)
+    local width = math.floor(monitor.width / monitor.scale) - (reserved.left or 0) - (reserved.right or 0)
+    local height = math.floor(monitor.height / monitor.scale) - (reserved.top or 0) - (reserved.bottom or 0)
+    local half = math.floor((width - GAP * 3) / 2)
+    local target = "address:" .. window.address
+    hl.dispatch(hl.dsp.window.resize({ x = half, y = height - GAP * 2 - TITLEBAR, relative = false, window = target }))
+    hl.dispatch(hl.dsp.window.move({
+      x = left + GAP + (side == "r" and half + GAP or 0),
+      y = top + GAP + TITLEBAR,
+      relative = false,
+      window = target,
+    }))
+  end
+end
+
 -- Win+D goes to an empty workspace and back; nothing is moved or minimized.
 local function show_desktop()
   local workspace = hl.get_active_workspace()
@@ -111,8 +145,8 @@ o.bind("ALT + F4", "Close window", hl.dsp.window.close())
 o.rebind("SUPER + UP", "Maximize / restore window", maximize_toggle)
 o.rebind("SUPER + DOWN", "Restore, then minimize window", step_down)
 o.rebind("SUPER + ALT + M", "Bring back last minimized window", restore_last_minimized)
-o.rebind("SUPER + LEFT", "Move window left", hl.dsp.window.swap({ direction = "l" }))
-o.rebind("SUPER + RIGHT", "Move window right", hl.dsp.window.swap({ direction = "r" }))
+o.rebind("SUPER + LEFT", "Snap window to the left half", snap("l"))
+o.rebind("SUPER + RIGHT", "Snap window to the right half", snap("r"))
 o.rebind("SUPER + SHIFT + LEFT", "Focus window to the left", hl.dsp.focus({ direction = "l" }))
 o.rebind("SUPER + SHIFT + RIGHT", "Focus window to the right", hl.dsp.focus({ direction = "r" }))
 o.rebind("SUPER + SHIFT + UP", "Focus window above", hl.dsp.focus({ direction = "u" }))
