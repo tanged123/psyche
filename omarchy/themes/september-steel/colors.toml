@@ -1,0 +1,32 @@
+# September Steel, from perragnaredin's VS Code theme.
+mode = "dark"
+
+accent = "#61afef"
+selection = "#3f4450"
+muted = "#576073"
+
+background = "#252930"
+dark_background = "#1d1f23"
+darker_background = "#181a1f"
+lighter_background = "#2f333d"
+
+foreground = "#c5cbd6"
+dark_foreground = "#828da1"
+light_foreground = "#d7dae0"
+bright_foreground = "#f8fafd"
+
+red = "#e06c75"
+yellow = "#e5c07b"
+orange = "#f7a04f"
+green = "#98c379"
+cyan = "#56b6c2"
+blue = "#61afef"
+magenta = "#b267e6"
+brown = "#a56a43"
+
+bright_red = "#f0808a"
+bright_yellow = "#f7be4f"
+bright_green = "#b1d696"
+bright_cyan = "#74cbd6"
+bright_blue = "#8cc6f5"
+bright_magenta = "#d27de5"
