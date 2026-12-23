@@ -8,6 +8,7 @@ Windows. Optional tools (nix, git, smartctl, diskutil) are used when present.
 import argparse
 import datetime
 import glob
+import json
 import os
 from pathlib import Path
 import platform
@@ -50,6 +51,8 @@ def find_vault(explicit):
     candidates = glob.glob(str(Path.home() / 'Library/CloudStorage/GoogleDrive-*/My Drive/obsidian'))
     if os.name == 'nt':
         candidates += [f'{d}:\\My Drive\\obsidian' for d in 'GHIJ']
+    if platform.system() == 'Linux':
+        candidates.append(str(Path.home() / 'Documents/obsidian'))  # scripts/brain-sync.sh
     return next((Path(c) for c in candidates if Path(c).is_dir()), None)
 
 
@@ -78,6 +81,24 @@ def disks():
     return table, warnings
 
 
+def udisks_health():
+    """(drive, problem or None) for each drive UDisks2 monitors. Unlike smartctl, needs no root."""
+    def busctl(*command):
+        code, out = run(['busctl', '--json=short', *command])
+        return json.loads(out) if code == 0 else None
+
+    service, results = 'org.freedesktop.UDisks2', []
+    _, tree = run(['busctl', 'tree', '--list', service])
+    for path in re.findall(r'^/org/freedesktop/UDisks2/drives/\S+$', tree, re.M):
+        nvme = busctl('get-property', service, path, f'{service}.NVMe.Controller', 'SmartCriticalWarning')
+        ata = busctl('get-property', service, path, f'{service}.Drive.Ata', 'SmartFailing')
+        if nvme:
+            results.append((Path(path).name, ', '.join(nvme['data']) or None))
+        elif ata:
+            results.append((Path(path).name, 'SMART failing' if ata['data'] else None))
+    return results
+
+
 def disk_health():
     """SMART or OS-reported health for physical disks."""
     system, lines, warnings = platform.system(), [], []
@@ -89,6 +110,11 @@ def disk_health():
             lines.append(f'- `{name}`: SMART {status.strip()}')
             if status.strip() not in ('Verified', 'Not Supported'):
                 warnings.append(f'Disk {name} SMART status: {status.strip()}.')
+    elif system == 'Linux' and (drives := udisks_health()):
+        for name, problem in drives:
+            lines.append(f'- `{name}`: {problem or "OK"}')
+            if problem:
+                warnings.append(f'Disk {name} health: {problem}.')
     elif system == 'Linux':
         code, out = run(['smartctl', '--scan'])
         # Records look like `/dev/sda -d scsi # comment`; keep the device type.
