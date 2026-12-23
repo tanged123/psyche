@@ -11,27 +11,40 @@ GitHub App webhook -> T3 Code task -> fetch -> Codex reviews -> post
 | --- | --- |
 | `rules.md` | What to report and how to check it |
 | `task.md` | Prompt of the T3 Code task |
-| `review.py` | `fetch` builds the packet, `post` checks and publishes findings |
+| `review.py` | `fetch` builds the packet, `post` checks and publishes the review |
+| `render.py` | Markdown and Mermaid for the reviews |
+| `github.py` | Reading through `gh`, writing as the App |
 
 Each review opens with a walkthrough: a summary, a table of what changed and why,
-and a diagram when a flow changes. Confirmed findings become inline comments and unproven ones fold into the summary. A review never approves or blocks. Each commit is
-reviewed once; mark a pull request as draft and then ready to review it again.
+and a diagram when a flow changes. Confirmed findings become inline comments and unproven ones fold into the summary. A review never approves or blocks.
+
+Each push gets a follow-up review of what changed since the last one. It replies to
+findings that were fixed or that you declined, posts only new problems, and updates
+the first review in place. Merging or rebasing onto the base changes nothing, so it
+is skipped. After three follow-ups it pauses until the pull request goes to draft
+and back to ready with new commits. The bot can't close threads: GitHub requires
+write access to the code for that.
+
+In T3 Code, each run names its thread after the pull request and settles it when
+done. A thread still in the list failed or is running.
 
 Only branches inside repositories owned by `OWNERS` in `review.py` are fetched.
 The reviewing agent runs as the user without a sandbox, so keep forks out.
 
 ## Setup
 
+The reviewer runs on Linux and macOS.
+
 1. Clone this repo to `~/.local/share/psyche-review`, so switching branches in the
    working checkout never changes the reviewer. Add it to T3 Code as a project
    that pulls automatically and defaults to GPT-6.3 Astra at medium effort.
-   There, create a webhook task from `task.md` with a new thread per run and
-   these filters:
+   There, create a webhook task from `task.md` with a new thread
+   per run and these filters:
 
    | Path | Rule |
    | --- | --- |
    | `headers.x-github-event` | equals `pull_request` |
-   | `body.action` | in `opened`, `reopened`, `ready_for_review` |
+   | `body.action` | in `opened`, `reopened`, `ready_for_review`, `synchronize` |
    | `body.pull_request.draft` | equals `false` |
    | `body.repository.owner.login` | in `tanged123`, `pantheon-rs` |
    | `body.pull_request.author_association` | in `OWNER`, `MEMBER`, `COLLABORATOR` |

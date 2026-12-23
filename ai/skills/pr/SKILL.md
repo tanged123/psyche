@@ -49,6 +49,11 @@ Blast radius, migration or rollout steps, how to revert. "Low: isolated to X" is
 2. Read your own diff top to bottom. Remove debug code, commented-out code,
    justification comments and unrelated edits.
 3. Commits are logical and messages explain why. Squash fixups.
-4. Open with `gh pr create` (draft if CI hasn't passed). Then watch CI with
-   `gh pr checks --watch` and fix failures before asking for review.
-5. Address bot reviews (CodeRabbit, Codecov) by fixing or replying with a reason.
+4. Open with `gh pr create --draft` and keep it a draft while any work is left.
+   Watch CI with `gh pr checks --watch` and fix failures.
+5. Run `gh pr ready` only when the change is complete, its evidence is in the
+   description and CI passes. Leaving draft starts the automated review, so don't
+   do it with commits still to come.
+6. Address bot reviews (`psyche-review`, CodeRabbit, Codecov) by fixing or replying
+   with a reason. Resolve a `psyche-review` thread once the bot replies "Addressed"
+   or "Understood"; it can't resolve threads itself. Leave human threads to them.
