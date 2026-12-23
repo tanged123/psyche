@@ -39,3 +39,9 @@ omarchy font set "FiraCode Nerd Font"
 omarchy theme set september-steel
 omarchy default editor zed
 omarchy dock pinned folio omarchy-browser omarchy-terminal t3code dev.zed.Zed obsidian btop spotify discord
+# Apps draw their own close button. Hyprland ignores their minimize requests, so
+# minimize and maximize live on the bar.
+gsettings set org.gnome.desktop.wm.preferences button-layout ':close'
+mkdir -p ~/.config/omarchy/plugins
+cp -r "$here/plugins/psyche.window-buttons" ~/.config/omarchy/plugins/
+omarchy bar put psyche.window-buttons --section right
