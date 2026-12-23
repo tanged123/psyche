@@ -55,6 +55,12 @@ if [[ -f $appearance ]]; then
         interfaceFontFamily: $text, textFontFamily: $text, monospaceFontFamily: $code}' \
         "$backup/obsidian-appearance.json" >"$appearance"
 fi
+# xdg-open splits the quoted shell command in Paper's launcher, which drops its paper:// sign-in link.
+if [[ -f /usr/share/applications/paper-desktop.desktop ]]; then
+    mkdir -p ~/.local/share/applications
+    sed 's|^Exec=.*|Exec=/opt/Paper/paper-desktop %U|' /usr/share/applications/paper-desktop.desktop \
+        >~/.local/share/applications/paper-desktop.desktop
+fi
 omarchy default editor zed
 omarchy dock pinned folio omarchy-browser omarchy-terminal t3code dev.zed.Zed obsidian btop spotify discord
 # Windows float with native title bars; workspaces that already hold windows keep their layout.
