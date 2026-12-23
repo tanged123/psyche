@@ -333,6 +333,28 @@ class InstallerTests(unittest.TestCase):
         self.run_install('--components', 'ai')
         self.assertEqual(os.readlink(link), 'other.md')
 
+    @unittest.skipIf(os.name == 'nt', 'Linux only')
+    def test_omarchy_agent_opens_t3_code(self):
+        stubs = Path(self.temp.name) / 'stubs'
+        original = Path(self.temp.name) / 'omarchy/bin/omarchy-agent'
+        for path in [original, *(stubs / name for name in ['wl-copy', 'omarchy-notification-send', 'omarchy-launch-or-focus'])]:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            read = 'cat; ' if path.name == 'wl-copy' else ''
+            path.write_text(f'#!/bin/sh\n{read}echo "[{path.name}]" "$@"\n', encoding='utf-8')
+            path.chmod(0o755)
+        env = {**os.environ, 'PATH': f'{stubs}{os.pathsep}{os.environ["PATH"]}', 'OMARCHY_PATH': str(original.parent.parent)}
+
+        def run(*args):
+            return subprocess.run(['bash', str(ROOT / 'omarchy/bin/omarchy-agent'), *args], env=env, capture_output=True, text=True, check=True).stdout
+
+        for args in [(), ('--pick',), ('--agent', 'claude')]:
+            self.assertTrue(run(*args).startswith('[omarchy-launch-or-focus] com.t3tools.T3Code'), args)
+        prompted = run('--pick', '--prompt', 'why did it crash')
+        self.assertTrue(prompted.startswith('why did it crash[wl-copy]'), prompted)
+        self.assertIn('[omarchy-launch-or-focus]', prompted)
+        for args in [('--agent', 'grok'), ('--agent', 'claude', '--app-id=org.omarchy.claude'), ('--pick', '--continue'), ('--inline', '--prompt', 'x')]:
+            self.assertEqual(run(*args), f'[omarchy-agent] {" ".join(args)}\n')
+
     def test_codex_override_is_reported(self):
         self.write('.codex/AGENTS.override.md', 'Special profile\n')
         result = self.run_install('--components', 'ai')

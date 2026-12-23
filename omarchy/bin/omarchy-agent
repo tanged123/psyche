@@ -1,0 +1,30 @@
+#!/usr/bin/env bash
+# Stands in front of Omarchy's omarchy-agent, which only knows terminal agents, and
+# opens T3 Code. Launches T3 Code cannot serve go to the original: other agents and
+# providers, resumed sessions, --inline, and an agent's own launcher (--app-id).
+set -euo pipefail
+
+original="${OMARCHY_PATH:-/usr/share/omarchy}/bin/omarchy-agent"
+args=("$@")
+prompt=
+while (($#)); do
+    case "$1" in
+    --pick) shift ;;
+    --prompt)
+        prompt=${2:?--prompt needs a value}
+        shift 2
+        ;;
+    --agent)
+        [[ ${2:-} == claude || ${2:-} == codex ]] || exec "$original" "${args[@]}"
+        shift 2
+        ;;
+    *) exec "$original" "${args[@]}" ;;
+    esac
+done
+
+# T3 Code takes no prompt from outside, so it waits on the clipboard.
+if [[ -n $prompt ]]; then
+    printf '%s' "$prompt" | wl-copy
+    omarchy-notification-send -g 󰅇 "Prompt copied for T3 Code" "Start a new thread and paste it."
+fi
+exec omarchy-launch-or-focus com.t3tools.T3Code 'uwsm-app -- t3code.desktop'

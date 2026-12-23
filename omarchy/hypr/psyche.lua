@@ -270,5 +270,13 @@ o.rebind("CTRL + SHIFT + ESCAPE", "System monitor", { tui = "btop", focus = true
 -- Promote the focused window to the left half.
 o.rebind("SUPER + J", "Make this the main (left) window", hl.dsp.layout("swapwithmaster"))
 
--- T3 Code is the coding agent.
-o.rebind("SUPER + SHIFT + CTRL + A", "T3 Code", "omarchy-launch-or-focus com.t3tools.T3Code 'uwsm-app -- t3code.desktop'")
+-- T3 Code is the coding agent everywhere: bin/omarchy-agent goes ahead of Omarchy's
+-- own, for the menu, the agents panel, crash reports and the keys below.
+local bin_dir = os.getenv("HOME") .. "/.local/share/psyche/bin"
+local path = { bin_dir }
+for entry in os.getenv("PATH"):gmatch("[^:]+") do
+  if entry ~= bin_dir then table.insert(path, entry) end
+end
+hl.env("PATH", table.concat(path, ":"))
+o.rebind("SUPER + SHIFT + CTRL + A", "T3 Code", "omarchy-agent")
+o.rebind("SUPER + code:49", "T3 Code", "omarchy-agent")
