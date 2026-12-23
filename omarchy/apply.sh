@@ -41,3 +41,7 @@ omarchy default editor zed
 omarchy dock pinned folio omarchy-browser omarchy-terminal t3code dev.zed.Zed obsidian btop spotify discord
 # Windows float with native title bars; workspaces that already hold windows keep their layout.
 omarchy hyprland workspace layout default floating
+mkdir -p ~/.config/omarchy/plugins
+cp -r "$here/plugins/psyche.window-switcher" ~/.config/omarchy/plugins/
+omarchy-shell shell rescanPlugins
+omarchy plugin enable psyche.window-switcher

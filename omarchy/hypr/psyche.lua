@@ -45,36 +45,50 @@ local function restore(window)
   hl.dispatch(hl.dsp.focus({ window = target }))
 end
 
--- Alt+Tab walks windows in most-recently-used order across all workspaces, like
--- Windows. The order is frozen while Alt is held; releasing Alt, or a two-second
--- pause, ends the walk.
-local walk, position, last_step = nil, 1, 0
+-- Alt+Tab walks every window in most-recently-used order, minimized ones included,
+-- like Windows. The psyche.window-switcher plugin shows the walk; releasing Alt
+-- switches to the selected window and Escape cancels.
+local walk, position = nil, 1
+local ESCAPE, ALT_L, ALT_R = 9, 64, 108
 
 local function alt_tab(step)
   return function()
-    if not walk or os.time() - last_step >= 2 then
+    if not walk then
       walk, position = {}, 1
       for _, window in ipairs(by_recent_use(hl.get_windows())) do
         local workspace = window.workspace
-        if window.mapped and workspace and workspace.id > 0 then
+        if window.mapped and workspace and (workspace.name == MINIMIZED or (workspace.id or 0) > 0) then
           table.insert(walk, window.address)
         end
       end
     end
-    last_step = os.time()
-    if #walk < 1 then return end
+    if #walk == 0 then
+      walk = nil
+      return
+    end
     position = (position - 1 + step) % #walk + 1
-    local target = "address:" .. walk[position]
-    hl.dispatch(hl.dsp.focus({ window = target }))
-    hl.dispatch(hl.dsp.window.bring_to_top())
+    hl.dispatch(hl.dsp.event("psyche-switcher show " .. position - 1 .. " " .. table.concat(walk, " ")))
   end
 end
 
 o.rebind("ALT + TAB", "Switch window (most recent first)", alt_tab(1))
 o.rebind("ALT + SHIFT + TAB", "Switch window backwards", alt_tab(-1))
-for _, key in ipairs({ "Alt_L", "Alt_R" }) do
-  hl.bind("ALT + " .. key, function() walk = nil end, { release = true, ignore_mods = true, non_consuming = true, transparent = true })
-end
+
+hl.on("input.keyboard.key", function(keycode, _, state)
+  if not walk then return end
+  local released = state == 0 and (keycode == ALT_L or keycode == ALT_R)
+  if not released and not (state == 1 and keycode == ESCAPE) then return end
+  local window = released and hl.get_window("address:" .. walk[position])
+  walk = nil
+  hl.dispatch(hl.dsp.event("psyche-switcher hide"))
+  if not window then return end
+  if window.workspace and window.workspace.name == MINIMIZED then
+    restore(window)
+  else
+    hl.dispatch(hl.dsp.focus({ window = "address:" .. window.address }))
+  end
+  hl.dispatch(hl.dsp.window.bring_to_top())
+end)
 
 local function maximize_toggle()
   hl.dispatch(hl.dsp.window.fullscreen({ mode = "maximized" }))
