@@ -46,6 +46,8 @@ omarchy font set "$code_font"
 mkdir -p ~/.config/omarchy/themed
 sed "s/--font-sans: monospace, monospace;/--font-sans: \"$text_font\", sans-serif;/" \
     "${OMARCHY_PATH:-/usr/share/omarchy}/default/themed/t3code.css.tpl" >~/.config/omarchy/themed/t3code.css.tpl
+mkdir -p ~/.config/omarchy/icons/papercraft
+cp "$here"/icons/papercraft/*.svg.tpl ~/.config/omarchy/icons/papercraft/
 omarchy theme set september-steel
 appearance="${PSYCHE_BRAIN:-$HOME/Documents/obsidian}/.obsidian/appearance.json"
 if [[ -f $appearance ]]; then
