@@ -1,8 +1,6 @@
 -- Psyche desktop: ultrawide layout, evening color temperature and Windows-style keys.
--- Windows float by default (apply.sh). A workspace switched to tiling never has more
--- than two columns: the main window takes the left
--- half and the rest stack on the right; a lone window stays centered at 16:9
--- rather than stretched across 3440px.
+-- Windows float by default (apply.sh) and open filling the work area. A workspace
+-- switched to tiling never has more than two columns.
 hl.config({
   general = {
     layout = "master",
@@ -14,9 +12,6 @@ hl.config({
     mfact = 0.5,
     new_status = "slave",
   },
-  layout = {
-    single_window_aspect_ratio = { 16, 9 },
-  },
 })
 
 -- Click to focus, so overlapping windows stay put under the pointer.
@@ -25,6 +20,7 @@ hl.config({ input = { follow_mouse = 2 } })
 -- Chromium's tab strip has no window buttons, so it takes a title bar too.
 if hl.plugin and hl.plugin.hyprbars then
   hl.window_rule({ match = { class = o.chromium_browsers }, ["hyprbars:no_bar"] = false })
+  hl.config({ plugin = { hyprbars = { on_double_click = PSYCHE_TOGGLE_FILL } } })
 end
 
 o.launch_on_start("hyprsunset")
@@ -45,40 +41,122 @@ local function restore(window)
   hl.dispatch(hl.dsp.focus({ window = target }))
 end
 
--- Alt+Tab walks windows in most-recently-used order across all workspaces, like
--- Windows. The order is frozen while Alt is held; releasing Alt, or a two-second
--- pause, ends the walk.
-local walk, position, last_step = nil, 1, 0
+-- Alt+Tab walks every window in most-recently-used order, minimized ones included,
+-- like Windows. The psyche.window-switcher plugin shows the walk; releasing Alt
+-- switches to the selected window and Escape cancels.
+local walk, position = nil, 1
+local ESCAPE, ALT_L, ALT_R = 9, 64, 108
 
 local function alt_tab(step)
   return function()
-    if not walk or os.time() - last_step >= 2 then
+    if not walk then
       walk, position = {}, 1
       for _, window in ipairs(by_recent_use(hl.get_windows())) do
         local workspace = window.workspace
-        if window.mapped and workspace and workspace.id > 0 then
+        if window.mapped and workspace and (workspace.name == MINIMIZED or (workspace.id or 0) > 0) then
           table.insert(walk, window.address)
         end
       end
     end
-    last_step = os.time()
-    if #walk < 1 then return end
+    if #walk == 0 then
+      walk = nil
+      return
+    end
     position = (position - 1 + step) % #walk + 1
-    local target = "address:" .. walk[position]
-    hl.dispatch(hl.dsp.focus({ window = target }))
-    hl.dispatch(hl.dsp.window.bring_to_top())
+    hl.dispatch(hl.dsp.event("psyche-switcher show " .. position - 1 .. " " .. table.concat(walk, " ")))
   end
 end
 
 o.rebind("ALT + TAB", "Switch window (most recent first)", alt_tab(1))
 o.rebind("ALT + SHIFT + TAB", "Switch window backwards", alt_tab(-1))
-for _, key in ipairs({ "Alt_L", "Alt_R" }) do
-  hl.bind("ALT + " .. key, function() walk = nil end, { release = true, ignore_mods = true, non_consuming = true, transparent = true })
+
+hl.on("input.keyboard.key", function(keycode, _, state)
+  if not walk then return end
+  local released = state == 0 and (keycode == ALT_L or keycode == ALT_R)
+  if not released and not (state == 1 and keycode == ESCAPE) then return end
+  local window = released and hl.get_window("address:" .. walk[position])
+  walk = nil
+  hl.dispatch(hl.dsp.event("psyche-switcher hide"))
+  if not window then return end
+  if window.workspace and window.workspace.name == MINIMIZED then
+    restore(window)
+  else
+    hl.dispatch(hl.dsp.focus({ window = "address:" .. window.address }))
+  end
+  hl.dispatch(hl.dsp.window.bring_to_top())
+end)
+
+local GAP, TITLEBAR = 10, 30
+
+local function work_area(monitor)
+  local reserved = monitor.reserved or {}
+  local left, top = reserved.left or 0, reserved.top or 0
+  return {
+    x = monitor.x + left + GAP,
+    y = monitor.y + top + GAP + TITLEBAR,
+    w = math.floor(monitor.width / monitor.scale) - left - (reserved.right or 0) - GAP * 2,
+    h = math.floor(monitor.height / monitor.scale) - top - (reserved.bottom or 0) - GAP * 2 - TITLEBAR,
+  }
 end
 
-local function maximize_toggle()
-  hl.dispatch(hl.dsp.window.fullscreen({ mode = "maximized" }))
+local function set_box(window, box)
+  local target = "address:" .. window.address
+  hl.dispatch(hl.dsp.window.resize({ x = box.w, y = box.h, relative = false, window = target }))
+  hl.dispatch(hl.dsp.window.move({ x = box.x, y = box.y, relative = false, window = target }))
 end
+
+local function fills(window, area)
+  return math.abs(window.at.x - area.x) <= 2 and math.abs(window.at.y - area.y) <= 2
+    and math.abs(window.size.x - area.w) <= 2 and math.abs(window.size.y - area.h) <= 2
+end
+
+-- The size each filled window goes back to.
+local smaller = {}
+
+local function fill(window)
+  local area = work_area(window.monitor)
+  if window.size.x < area.w * 0.95 then
+    smaller[window.address] = { x = window.at.x, y = window.at.y, w = window.size.x, h = window.size.y }
+  end
+  set_box(window, area)
+end
+
+local function unfill(window)
+  local area = work_area(window.monitor)
+  local w, h = math.floor(area.w * 0.5), math.floor(area.h * 0.75)
+  set_box(window, smaller[window.address]
+    or { x = area.x + math.floor((area.w - w) / 2), y = area.y + math.floor((area.h - h) / 2), w = w, h = h })
+end
+
+local function leave_fullscreen(window)
+  if (window.fullscreen or 0) == 0 then return false end
+  hl.dispatch(hl.dsp.window.fullscreen({ mode = "maximized", action = "unset", window = window }))
+  return true
+end
+
+-- A tiled window has no title bar, so expanding one floats it again.
+local function toggle_fill(window)
+  if not window or leave_fullscreen(window) then return end
+  if not window.floating then
+    hl.dispatch(hl.dsp.window.float({ action = "on", window = window }))
+    fill(window)
+  elseif fills(window, work_area(window.monitor)) then
+    unfill(window)
+  else
+    fill(window)
+  end
+end
+
+function psyche_toggle_fill(address)
+  toggle_fill(hl.get_window("address:" .. address))
+end
+
+hl.on("window.open", function(window)
+  if window.floating and o.has_tag(window, "omarchy-mode-opened") then fill(window) end
+end)
+hl.on("window.destroy", function(window)
+  if window then smaller[window.address] = nil end
+end)
 
 local function restore_last_minimized()
   local waiting = {}
@@ -91,35 +169,24 @@ local function restore_last_minimized()
   if last then restore(last) end
 end
 
--- Win+Down steps down like Windows: maximized -> normal -> minimized.
+-- Win+Down steps down like Windows: full -> smaller -> minimized.
 local function step_down()
   local window = hl.get_active_window()
-  if not window then return end
-  if window.fullscreen and window.fullscreen ~= 0 then
-    hl.dispatch(hl.dsp.window.fullscreen({ mode = "maximized" }))
+  if not window or leave_fullscreen(window) then return end
+  if window.floating and fills(window, work_area(window.monitor)) then
+    unfill(window)
   else
     hl.exec_cmd("omarchy-hyprland-window-minimize")
   end
 end
 
 -- Win+Left/Right: a floating window takes that half of the screen, a tiled one swaps.
-local GAP, TITLEBAR = 10, 30
 local function fill_half(window, side)
-  local monitor = window.monitor
-  local reserved = monitor.reserved or {}
-  local left = monitor.x + (reserved.left or 0)
-  local top = monitor.y + (reserved.top or 0)
-  local width = math.floor(monitor.width / monitor.scale) - (reserved.left or 0) - (reserved.right or 0)
-  local height = math.floor(monitor.height / monitor.scale) - (reserved.top or 0) - (reserved.bottom or 0)
-  local half = math.floor((width - GAP * 3) / 2)
-  local target = "address:" .. window.address
-  hl.dispatch(hl.dsp.window.resize({ x = half, y = height - GAP * 2 - TITLEBAR, relative = false, window = target }))
-  hl.dispatch(hl.dsp.window.move({
-    x = left + GAP + (side == "r" and half + GAP or 0),
-    y = top + GAP + TITLEBAR,
-    relative = false,
-    window = target,
-  }))
+  local box = work_area(window.monitor)
+  local half = math.floor((box.w - GAP) / 2)
+  if side == "r" then box.x = box.x + half + GAP end
+  box.w = half
+  set_box(window, box)
 end
 
 local function snap(side)
@@ -130,13 +197,13 @@ local function snap(side)
       hl.dispatch(hl.dsp.window.swap({ direction = side }))
       return
     end
-    if window.fullscreen and window.fullscreen ~= 0 then maximize_toggle() end
+    leave_fullscreen(window)
     fill_half(window, side)
   end
 end
 
 -- Dragging a window against the left or right edge fills that half; the top edge
--- maximizes. Title bars keep the button release to themselves, so a drag shows only
+-- fills the screen. Title bars keep the button release to themselves, so a drag shows only
 -- as a window moving in step with the pointer, and the snap happens at the edge.
 local EDGE, last = 3, nil
 local function edge_snap()
@@ -164,7 +231,7 @@ local function edge_snap()
   if side then
     fill_half(window, side)
   else
-    maximize_toggle()
+    fill(window)
   end
   last = nil
 end
@@ -181,8 +248,8 @@ local function show_desktop()
 end
 
 o.bind("ALT + F4", "Close window", hl.dsp.window.close())
-o.rebind("SUPER + UP", "Maximize / restore window", maximize_toggle)
-o.rebind("SUPER + DOWN", "Restore, then minimize window", step_down)
+o.rebind("SUPER + UP", "Fill the screen / smaller window", function() toggle_fill(hl.get_active_window()) end)
+o.rebind("SUPER + DOWN", "Smaller window, then minimize", step_down)
 o.rebind("SUPER + ALT + M", "Bring back last minimized window", restore_last_minimized)
 o.rebind("SUPER + LEFT", "Snap window to the left half", snap("l"))
 o.rebind("SUPER + RIGHT", "Snap window to the right half", snap("r"))

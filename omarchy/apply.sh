@@ -10,7 +10,9 @@ mkdir -p "$backup"
 cp -a ~/.config/hypr ~/.config/omarchy/shell.json "$backup/"
 echo "Backup: $backup"
 
-cp "$here/hypr/psyche.lua" "$here/hypr/hyprsunset.conf" ~/.config/hypr/
+cp "$here/hypr/psyche.lua" "$here/hypr/psyche-titlebars.lua" "$here/hypr/hyprsunset.conf" ~/.config/hypr/
+grep -qF 'require("hypr.psyche-titlebars")' ~/.config/hypr/hyprland.lua ||
+    sed -i '/^require("default.hypr.toggles")/i require("hypr.psyche-titlebars")\n' ~/.config/hypr/hyprland.lua
 grep -qF 'require("hypr.psyche")' ~/.config/hypr/hyprland.lua ||
     printf '\nrequire("hypr.psyche")\n' >>~/.config/hypr/hyprland.lua
 hyprctl reload >/dev/null
@@ -41,3 +43,7 @@ omarchy default editor zed
 omarchy dock pinned folio omarchy-browser omarchy-terminal t3code dev.zed.Zed obsidian btop spotify discord
 # Windows float with native title bars; workspaces that already hold windows keep their layout.
 omarchy hyprland workspace layout default floating
+mkdir -p ~/.config/omarchy/plugins
+cp -r "$here/plugins/psyche.window-switcher" ~/.config/omarchy/plugins/
+omarchy-shell shell rescanPlugins
+omarchy plugin enable psyche.window-switcher

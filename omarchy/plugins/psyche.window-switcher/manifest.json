@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "id": "psyche.window-switcher",
+  "name": "Window switcher",
+  "version": "1.0.0",
+  "author": "psyche",
+  "description": "Previews of the open windows while Alt+Tab is held",
+  "kinds": ["service"],
+  "entryPoints": { "service": "Switcher.qml" }
+}
