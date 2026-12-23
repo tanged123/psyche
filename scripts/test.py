@@ -333,6 +333,33 @@ class InstallerTests(unittest.TestCase):
         self.run_install('--components', 'ai')
         self.assertEqual(os.readlink(link), 'other.md')
 
+    @unittest.skipUnless(sys.platform == 'linux', 'Omarchy is Linux')
+    def test_omarchy_installs_desktop_plugins_before_enabling_them(self):
+        self.write('.config/hypr/hyprland.lua', 'require("default.hypr.toggles")\n')
+        self.write('.config/omarchy/shell.json', '{}')
+        self.write('default/themed/t3code.css.tpl', '')
+        self.write('bin/hyprctl', '#!/bin/sh\nexit 0\n').chmod(0o755)
+        self.write('bin/omarchy-shell', """#!/bin/sh
+if [ "$*" = "shell rescanPlugins" ]; then
+    ls "$HOME/.config/omarchy/plugins" > "$HOME/catalog"
+fi
+""").chmod(0o755)
+        self.write('bin/omarchy', """#!/bin/sh
+if [ "$1 $2" = "plugin enable" ]; then
+    grep -Fx "$3" "$HOME/catalog" >> "$HOME/enabled" || exit 1
+fi
+""").chmod(0o755)
+        env = {**os.environ, 'HOME': str(self.home), 'OMARCHY_PATH': str(self.home),
+               'PSYCHE_BRAIN': str(self.home / 'brain'), 'PATH': f'{self.home}/bin:{os.environ["PATH"]}'}
+        subprocess.run(['bash', str(ROOT / 'omarchy/apply.sh')], env=env, check=True, capture_output=True)
+        enabled = (self.home / 'enabled').read_text().splitlines()
+        for plugin in ['psyche.window-switcher', 'psyche.flight-clock']:
+            self.assertIn(plugin, enabled)
+            path = self.home / '.config/omarchy/plugins' / plugin
+            manifest = json.loads((path / 'manifest.json').read_text())
+            self.assertEqual(manifest['id'], plugin)
+            self.assertTrue((path / manifest['entryPoints']['service']).is_file())
+
     @unittest.skipIf(os.name == 'nt', 'Linux only')
     def test_omarchy_agent_opens_t3_code(self):
         stubs = Path(self.temp.name) / 'stubs'
