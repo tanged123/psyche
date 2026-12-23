@@ -325,7 +325,6 @@ and re-adding so reruns are idempotent. No tokens are written to config:
   `psyche-github-mcp` (in `.#agent`) runs GitHub's server over stdio with the
   `gh` token read at launch, so it works in Claude Desktop and every CLI without
   exporting a token. Toolsets: default plus `actions` for CI.
-- **CodeRabbit:** OAuth in the browser on first use (`/mcp`, `codex mcp login coderabbit`).
 - **Sourcegraph:** Enterprise-only; registered when `SRC_ENDPOINT` is set.
 - **Codecov:** no official server; CI uploads coverage and agents read the PR comment.
 - **Web search** is built into each agent.
@@ -343,8 +342,8 @@ nix flake init -t github:tanged123/psyche#repo   # or path/to/your/checkout#repo
 
 Pinned toolchain via `nix develop`/direnv, git-hooks.nix (same hooks locally and in
 `nix flake check`), CI that runs `nix flake check`, an `AGENTS.md` skeleton with
-enforced boundaries and banned patterns, a feature map, PR template and
-CodeRabbit config. `CLAUDE.md` and `GEMINI.md` import `AGENTS.md`.
+enforced boundaries and banned patterns, a feature map and PR
+template. `CLAUDE.md` and `GEMINI.md` import `AGENTS.md`.
 
 ## Agent toolchain, editor and macOS defaults
 

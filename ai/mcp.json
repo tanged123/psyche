@@ -3,10 +3,6 @@
     "command": "psyche-github-mcp",
     "note": "Install with nix profile add .#agent; reads the gh token (gh auth login) at launch."
   },
-  "coderabbit": {
-    "url": "https://mcp.coderabbit.ai/",
-    "note": "OAuth in the browser on first use (/mcp in Claude, codex mcp login coderabbit)."
-  },
   "sourcegraph": {
     "url_env": "SRC_ENDPOINT",
     "path": "/.api/mcp",
