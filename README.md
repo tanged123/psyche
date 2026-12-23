@@ -330,7 +330,8 @@ and re-adding so reruns are idempotent. No tokens are written to config:
   open it once to create `~/.paper/bin/paper`, then run `scripts/mcp.py`. Desktop
   has to be running and signed in. On Omarchy, run
   `omarchy/apply.sh` before signing in: it fixes Paper's launcher so the browser
-  can hand the sign-in back.
+  can hand the sign-in back. It skips the fix where user namespaces are disabled,
+  and browser sign-in doesn't work there.
 - **CodeRabbit:** OAuth in the browser on first use (`/mcp`, `codex mcp login coderabbit`).
 - **Sourcegraph:** Enterprise-only; registered when `SRC_ENDPOINT` is set.
 - **Codecov:** no official server; CI uploads coverage and agents read the PR comment.

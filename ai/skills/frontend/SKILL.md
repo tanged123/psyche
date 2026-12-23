@@ -31,9 +31,10 @@ Don't use Claude Design or a mockup artifact.
 4. Screenshot the running UI at the artboard's size and compare. The repo is
    the source of truth once it ships.
 
-Open the project's Paper file, or create one. If the `paper` tools are missing
-or report that Paper isn't running or signed in, ask the user to open Paper
-Desktop; don't switch tools.
+Open the project's Paper file, or create one. If Paper isn't running or signed
+in, ask the user to open Paper Desktop. If the `paper` tools are missing, open
+Desktop once, run psyche's `scripts/mcp.py` and start a new session. Don't
+switch tools.
 
 ## Accessibility (not optional)
 
