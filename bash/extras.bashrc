@@ -35,7 +35,7 @@ fi
 # 4. Zoxide (Smarter cd)
 if command -v zoxide >/dev/null 2>&1; then
     declare -F __zoxide_z >/dev/null || eval "$(zoxide init bash)"
-    alias cd='z'
+    alias cd='__zoxide_z'
 fi
 
 # 5. Lazygit

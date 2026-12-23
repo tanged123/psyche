@@ -316,6 +316,23 @@ class InstallerTests(unittest.TestCase):
         self.run_install('--adopt-shell')
         self.assertEqual(len(self.backups()), 1)
 
+    def test_omarchy_keeps_the_users_git_ignore_file(self):
+        (self.home / '.local/state/omarchy').mkdir(parents=True)
+        git = self.write('.gitconfig', '# >>> psyche >>>\n[core]\n\texcludesFile = /old\n# <<< psyche <<<\n[core]\n\texcludesFile = /mine\n')
+        for _ in range(2):
+            self.run_install('--components', 'git')
+            got = subprocess.run(['git', 'config', '--includes', '--file', str(git), 'core.excludesFile'], capture_output=True, text=True)
+            self.assertEqual(got.stdout.strip(), '/mine')
+
+    @unittest.skipIf(os.name == 'nt', 'symlinks need privileges')
+    def test_cyclic_agent_link_is_kept(self):
+        link = self.home / '.codex/AGENTS.md'
+        link.parent.mkdir(parents=True)
+        link.symlink_to('other.md')
+        (link.parent / 'other.md').symlink_to('AGENTS.md')
+        self.run_install('--components', 'ai')
+        self.assertEqual(os.readlink(link), 'other.md')
+
     def test_codex_override_is_reported(self):
         self.write('.codex/AGENTS.override.md', 'Special profile\n')
         result = self.run_install('--components', 'ai')
