@@ -21,6 +21,8 @@ OWNERS = ('tanged123', 'pantheon-rs')
 MAX_FINDINGS = 5
 MAX_DIFF_CHARS = 60_000
 MAX_LESSONS = 10
+MAX_STEPS = 12
+MAX_FILES_SHOWN = 6
 SEVERITIES = ('bug', 'security', 'antipattern', 'missing-test')
 VERDICTS = ('confirmed', 'unproven')
 GENERATED = re.compile(r'(^|/)(vendor|third_party|node_modules|dist)/|\.lock$|(^|/)(package-lock\.json|pnpm-lock\.yaml)$'
@@ -121,19 +123,102 @@ def check_findings(findings, files):
             raise ReviewError(f'{where}: {finding["path"]}:{finding.get("line")} is not a line in the reviewed diff')
 
 
+def check_text(value, where):
+    if not isinstance(value, str) or not value.strip():
+        raise ReviewError(f'walkthrough.json: {where} must be non-empty text')
+
+
+def check_walkthrough(walkthrough, packet):
+    if not isinstance(walkthrough, dict):
+        raise ReviewError('walkthrough.json must be an object with summary, changes and diagram')
+    check_text(walkthrough.get('summary'), 'summary')
+    changes = walkthrough.get('changes')
+    if not isinstance(changes, list) or not all(isinstance(change, dict) for change in changes):
+        raise ReviewError('walkthrough.json: changes must be a list of objects')
+    named = set()
+    for index, change in enumerate(changes):
+        for field in ('title', 'summary'):
+            check_text(change.get(field), f'changes[{index}].{field}')
+        files = change.get('files')
+        if not isinstance(files, list) or not files or not all(isinstance(name, str) for name in files):
+            raise ReviewError(f'walkthrough.json: changes[{index}].files must list at least one path')
+        named.update(files)
+    unknown = named - set(packet['lines']) - set(packet['skipped'])
+    missing = set(packet['lines']) - named
+    if unknown or missing:
+        raise ReviewError('walkthrough.json: changes must cover the reviewed files; '
+                          f'missing {sorted(missing)}, not in this pull request {sorted(unknown)}')
+    if 'diagram' not in walkthrough:
+        raise ReviewError('walkthrough.json: diagram must be an object, or null when no flow changes')
+    diagram = walkthrough['diagram']
+    if diagram is None:
+        return
+    if not isinstance(diagram, dict) or diagram.get('kind') not in ('sequence', 'flow'):
+        raise ReviewError('walkthrough.json: diagram.kind must be sequence or flow')
+    steps = diagram.get('steps')
+    if not isinstance(steps, list) or not 2 <= len(steps) <= MAX_STEPS:
+        raise ReviewError(f'walkthrough.json: diagram.steps must have 2 to {MAX_STEPS} steps')
+    for index, step in enumerate(steps):
+        for field in ('from', 'to', 'label'):
+            check_text(step.get(field) if isinstance(step, dict) else None, f'diagram.steps[{index}].{field}')
+        if not isinstance(step.get('reply', False), bool):
+            raise ReviewError(f'walkthrough.json: diagram.steps[{index}].reply must be true or false')
+
+
+def code(name):
+    """A code span that a file name can't close."""
+    fence = '`' * (max(map(len, re.findall('`+', name)), default=0) + 1)
+    return f'{fence} {name} {fence}' if '`' in name else f'`{name}`'
+
+
+def mermaid(diagram):
+    """Write the Mermaid source from plain steps, so a label can't break the syntax."""
+    def escape(text):
+        codes = {'#': '#35;', ';': '#59;', '"': '#34;', '<': '#lt;', '>': '#gt;', '`': '#96;'}
+        return ''.join(codes.get(char, char) for char in ' '.join(text.split()))
+
+    names = list(dict.fromkeys(name for step in diagram['steps'] for name in (step['from'], step['to'])))
+    ids = {name: f'n{index}' for index, name in enumerate(names)}
+    if diagram['kind'] == 'sequence':
+        lines = ['sequenceDiagram', *(f'  participant {ids[name]} as {escape(name)}' for name in names)]
+        lines += [f'  {ids[step["from"]]}{"-->>" if step.get("reply") else "->>"}{ids[step["to"]]}: {escape(step["label"])}'
+                  for step in diagram['steps']]
+    else:
+        lines = ['flowchart TD', *(f'  {ids[name]}["{escape(name)}"]' for name in names)]
+        lines += [f'  {ids[step["from"]]} -->|"{escape(step["label"])}"| {ids[step["to"]]}' for step in diagram['steps']]
+    return ['```mermaid', *lines, '```']
+
+
+def render_walkthrough(walkthrough):
+    def cell(text):
+        return ' '.join(text.split()).replace('|', '\\|')
+
+    rows = []
+    for change in walkthrough['changes']:
+        files = [code(cell(name)) for name in change['files'][:MAX_FILES_SHOWN]]
+        hidden = len(change['files']) - len(files)
+        if hidden:
+            files.append(f'{hidden} more')
+        rows.append(f'| **{cell(change["title"])}**<br>{", ".join(files)} | {cell(change["summary"])} |')
+    body = ['### Walkthrough', '', walkthrough['summary'], '', '| Change | What and why |', '| :--- | :--- |', *rows]
+    if walkthrough['diagram']:
+        body += ['', *mermaid(walkthrough['diagram'])]
+    return body
+
+
 def marker(sha):
     return f'<!-- psyche-review:{sha} -->'
 
 
-def build_review(packet, findings):
+def build_review(packet, findings, walkthrough):
     kept = [finding for finding in findings if finding['verdict'] == 'confirmed']
     body = [f'{len(kept)} confirmed finding{"s" if len(kept) != 1 else ""} from a quick first pass.' if kept
-            else 'Quick first pass: no confirmed problems.']
-    unproven = [f'- `{f["path"]}:{f["line"]}` {f["title"]}. {f["failure"]}' for f in findings if f['verdict'] == 'unproven']
+            else 'Quick first pass: no confirmed problems.', '', *render_walkthrough(walkthrough)]
+    unproven = [f'- {code(f["path"])} line {f["line"]}: {f["title"]}. {f["failure"]}' for f in findings if f['verdict'] == 'unproven']
     if unproven:
         body += ['', f'<details><summary>{len(unproven)} unproven, worth a look</summary>', '', *unproven, '', '</details>']
     if packet['skipped']:
-        names = [f'- `{name}`: {reason}' for name, reason in sorted(packet['skipped'].items())]
+        names = [f'- {code(name)}: {reason}' for name, reason in sorted(packet['skipped'].items())]
         body += ['', f'<details><summary>{len(names)} files not reviewed</summary>', '', *names, '', '</details>']
     body += ['', marker(packet['sha'])]
     return {
@@ -222,8 +307,10 @@ def fetch(repo, number, state, vault):
 def post(packet_dir, config, dry_run):
     packet = json.loads((packet_dir / 'packet.json').read_text(encoding='utf-8'))
     findings = json.loads((packet_dir / 'findings.json').read_text(encoding='utf-8'))
+    walkthrough = json.loads((packet_dir / 'walkthrough.json').read_text(encoding='utf-8'))
     check_findings(findings, packet['lines'])
-    review = build_review(packet, findings)
+    check_walkthrough(walkthrough, packet)
+    review = build_review(packet, findings, walkthrough)
     if dry_run:
         print(json.dumps(review, indent=1))
         return
@@ -241,7 +328,7 @@ def main():
     fetching = commands.add_parser('fetch', help='write a review packet and print its path')
     fetching.add_argument('repo', help='owner/name')
     fetching.add_argument('number', type=int)
-    posting = commands.add_parser('post', help='post <packet>/findings.json as one review')
+    posting = commands.add_parser('post', help='post findings.json and walkthrough.json from the packet as one review')
     posting.add_argument('packet', type=Path)
     posting.add_argument('--dry-run', action='store_true', help='print the review instead of posting it')
     args = parser.parse_args()

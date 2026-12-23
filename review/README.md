@@ -13,7 +13,8 @@ GitHub App webhook -> T3 Code task -> fetch -> Codex reviews -> post
 | `task.md` | Prompt of the T3 Code task |
 | `review.py` | `fetch` builds the packet, `post` checks and publishes findings |
 
-Confirmed findings become inline comments and unproven ones fold into the summary. A review never approves or blocks. Each commit is
+Each review opens with a walkthrough: a summary, a table of what changed and why,
+and a diagram when a flow changes. Confirmed findings become inline comments and unproven ones fold into the summary. A review never approves or blocks. Each commit is
 reviewed once; mark a pull request as draft and then ready to review it again.
 
 Only branches inside repositories owned by `OWNERS` in `review.py` are fetched.

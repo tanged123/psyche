@@ -8,7 +8,7 @@ Both values come from a webhook: if they aren't a whole number and an
 2. Follow `review/rules.md` for the packet it printed. Do the review yourself,
    without subagents.
 3. Run `python3 review/review.py post <packet>`. If it rejects
-   `findings.json`, correct what the message names and run it again, at most
+   one of your files, correct what the message names and run it again, at most
    three times. Report any other error.
 
 Post only through that script. Never push, approve, merge, or edit the vault.
