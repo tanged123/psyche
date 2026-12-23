@@ -57,6 +57,9 @@ def managed(text, body, markdown=False, last=False):
     if text.count(start) != text.count(end) or text.count(start) > 1:
         raise ValueError('malformed or duplicate Psyche markers; repair them first')
     block = start + '\n' + body.rstrip() + '\n' + end + '\n'
+    if last and text.startswith(start):
+        # An earlier install put the block first; settings the user added below a later one stay put.
+        text = re.sub(r'\A' + re.escape(start) + r'\n.*?^' + re.escape(end) + r'(?:\n|$)', '', text, flags=re.M | re.S)
     if start in text:
         pattern = re.compile(r'^' + re.escape(start) + r'\n.*?^' + re.escape(end) + r'(?:\n|$)', re.M | re.S)
         text, count = pattern.subn(lambda _: block, text)

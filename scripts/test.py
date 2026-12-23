@@ -281,13 +281,15 @@ class InstallerTests(unittest.TestCase):
         for link in ['.claude/CLAUDE.md', '.codex/AGENTS.md']:
             (self.home / link).parent.mkdir(parents=True)
             (self.home / link).symlink_to(rules)
-        bashrc = self.write('.bashrc', 'alias gs=distro\n')
+        bashrc = self.write('.bashrc', '# >>> psyche >>>\nold\n# <<< psyche <<<\nalias gs=distro\n')
         git = self.write('.config/git/config', '[init]\n\tdefaultBranch = master\n[pull]\n\trebase = true\n')
         tmux = self.write('.config/tmux/tmux.conf', 'set -g prefix C-Space\n')
         kitty = self.write('.config/kitty/kitty.conf', 'include theme.conf\n')
         self.run_install('--adopt-shell')
         for path in [bashrc, git, tmux]:
-            self.assertTrue(path.read_text(encoding='utf-8').endswith('# <<< psyche <<<\n'), path)
+            text = path.read_text(encoding='utf-8')
+            self.assertTrue(text.endswith('# <<< psyche <<<\n'), path)
+            self.assertEqual(text.count('# >>> psyche >>>'), 1, path)
         for key, value in [('init.defaultBranch', 'main'), ('pull.rebase', 'false')]:
             got = subprocess.run(['git', 'config', '--includes', '--file', str(git), key], capture_output=True, text=True)
             self.assertEqual(got.stdout.strip(), value)
