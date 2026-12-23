@@ -273,6 +273,11 @@ bash scripts/install.sh --adopt-shell --replace-prompt
 windows that open full size with title bars, an Alt+Tab switcher with previews, Windows-style keys (`omarchy/hypr/psyche.lua`), an evening color
 temperature schedule, the September Steel theme for Omarchy, Zed and Obsidian, Fira Code for code with
 Fira Sans for text, and the dock, and sends Omarchy's agent launches to T3 Code. It backs up what it replaces and stops if Hyprland reports a config error.
+
+Empty workspaces show a translucent flight clock with local time, a moving minute scale
+and UTC (Zulu) below. The clock hides when a window opens. Run
+`omarchy plugin disable psyche.flight-clock` to turn it off until the next desktop apply.
+
 cmux is macOS-only; use kitty splits or Omarchy's bundled `herdr` for agent panes.
 
 ## AI preferences and skills
@@ -325,6 +330,13 @@ and re-adding so reruns are idempotent. No tokens are written to config:
   `psyche-github-mcp` (in `.#agent`) runs GitHub's server over stdio with the
   `gh` token read at launch, so it works in Claude Desktop and every CLI without
   exporting a token. Toolsets: default plus `actions` for CI.
+- **Paper:** the design canvas agents read and edit. Install Paper Desktop
+  (`yay -S paper-desktop-bin` on Arch, else [paper.design/downloads](https://paper.design/downloads)),
+  open it once to create `~/.paper/bin/paper`, then run `scripts/mcp.py`. Desktop
+  has to be running and signed in. On Omarchy, run
+  `omarchy/apply.sh` before signing in: it fixes Paper's launcher so the browser
+  can hand the sign-in back. It skips the fix where user namespaces are disabled,
+  and browser sign-in doesn't work there.
 - **Sourcegraph:** Enterprise-only; registered when `SRC_ENDPOINT` is set.
 - **Codecov:** no official server; CI uploads coverage and agents read the PR comment.
 - **Web search** is built into each agent.

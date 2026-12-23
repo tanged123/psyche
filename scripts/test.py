@@ -284,6 +284,25 @@ class InstallerTests(unittest.TestCase):
         self.assertTrue(all(line.endswith(launcher) or json.dumps(launcher) in line for line in github), github)
         self.assertNotIn('Bearer', ' '.join(github))
 
+    @unittest.skipIf(os.name == 'nt', 'POSIX stub executables')
+    def test_paper_mcp_registers_design_cli_not_libpaper(self):
+        bin_dir = self.home / 'bin'
+        design_cli = self.home / '.paper/bin/paper'
+        for stub in [*(bin_dir / name for name in ['claude', 'codex', 'gemini', 'paper']), design_cli]:
+            stub.parent.mkdir(parents=True, exist_ok=True)
+            stub.write_text('#!/bin/sh\n')
+            stub.chmod(0o755)
+        env = dict(os.environ, HOME=str(self.home), PATH=str(bin_dir), SRC_ENDPOINT='')
+        result = subprocess.run([sys.executable, str(ROOT / 'scripts/mcp.py'), '--dry-run'],
+                                capture_output=True, text=True, env=env, check=True)
+        paper = [line for line in result.stdout.splitlines() if ' paper ' in line and ' add' in line]
+        spec = json.dumps({'type': 'stdio', 'command': str(design_cli), 'args': ['mcp']})
+        self.assertEqual(paper, [
+            f'Would run: claude mcp add-json -s user paper {spec}',
+            f'Would run: codex mcp add paper -- {design_cli} mcp',
+            f'Would run: gemini mcp add --scope user paper {design_cli} mcp',
+        ])
+
     def test_xdg_only_git_config_stays_authoritative(self):
         path = self.write('.config/git/config', '[pull]\n ff = false\n')
         self.run_install('--components', 'git')
@@ -332,6 +351,33 @@ class InstallerTests(unittest.TestCase):
         (link.parent / 'other.md').symlink_to('AGENTS.md')
         self.run_install('--components', 'ai')
         self.assertEqual(os.readlink(link), 'other.md')
+
+    @unittest.skipUnless(sys.platform == 'linux', 'Omarchy is Linux')
+    def test_omarchy_installs_desktop_plugins_before_enabling_them(self):
+        self.write('.config/hypr/hyprland.lua', 'require("default.hypr.toggles")\n')
+        self.write('.config/omarchy/shell.json', '{}')
+        self.write('default/themed/t3code.css.tpl', '')
+        self.write('bin/hyprctl', '#!/bin/sh\nexit 0\n').chmod(0o755)
+        self.write('bin/omarchy-shell', """#!/bin/sh
+if [ "$*" = "shell rescanPlugins" ]; then
+    ls "$HOME/.config/omarchy/plugins" > "$HOME/catalog"
+fi
+""").chmod(0o755)
+        self.write('bin/omarchy', """#!/bin/sh
+if [ "$1 $2" = "plugin enable" ]; then
+    grep -Fx "$3" "$HOME/catalog" >> "$HOME/enabled" || exit 1
+fi
+""").chmod(0o755)
+        env = {**os.environ, 'HOME': str(self.home), 'OMARCHY_PATH': str(self.home),
+               'PSYCHE_BRAIN': str(self.home / 'brain'), 'PATH': f'{self.home}/bin:{os.environ["PATH"]}'}
+        subprocess.run(['bash', str(ROOT / 'omarchy/apply.sh')], env=env, check=True, capture_output=True)
+        enabled = (self.home / 'enabled').read_text().splitlines()
+        for plugin in ['psyche.window-switcher', 'psyche.flight-clock']:
+            self.assertIn(plugin, enabled)
+            path = self.home / '.config/omarchy/plugins' / plugin
+            manifest = json.loads((path / 'manifest.json').read_text())
+            self.assertEqual(manifest['id'], plugin)
+            self.assertTrue((path / manifest['entryPoints']['service']).is_file())
 
     @unittest.skipIf(os.name == 'nt', 'Linux only')
     def test_omarchy_agent_opens_t3_code(self):

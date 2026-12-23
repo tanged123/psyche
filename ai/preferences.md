@@ -91,9 +91,26 @@ a check, a rule becomes a type or an API. (`ratchet`)
   illegal states unrepresentable with types before reaching for runtime checks.
 - Keep heavy computation out of hot paths it doesn't belong in (render loops,
   request handlers, real-time loops). Measure before claiming performance.
-- Reproducible toolchains: pinned versions and lockfiles, one command for
-  build, lint and test that CI runs exactly (Nix flake by default for my repos;
-  otherwise the ecosystem's own). CI covers every OS the project claims.
+
+## Development environment
+
+- Nix is the default. My repos pin their toolchain in `flake.nix` and
+  `flake.lock`; run project commands inside it with `nix develop -c <command>`,
+  or direnv where the repo has an `.envrc`. In someone else's repo, use its own
+  pinned toolchain instead of adding Nix.
+- A missing tool goes in the repo's flake. For a one-off, use
+  `nix shell nixpkgs#<tool>`. Don't install project tools globally with pacman,
+  Homebrew, `npm -g`, `pip` or `cargo install`; system packages are for desktop
+  apps and drivers.
+- Where a repo has `scripts/` (`dev.sh`, `build.sh`, `test.sh`, `ci.sh`), those
+  are its interface: use them instead of the raw tool commands.
+- One command builds, lints and tests, and CI runs exactly that (`nix flake
+  check` in new repos). CI covers every OS the project claims.
+- New repos start from `nix flake init -t github:tanged123/psyche#repo`.
+- Machines: Omarchy (Arch Linux), macOS and Windows. Check which one you are on
+  before using OS-specific commands.
+- Checkouts live at `~/sources/<owner>/<repo>`. Terminal is kitty, editor is
+  Zed, agents run in T3 Code.
 
 ## Validation and delivery
 

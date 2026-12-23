@@ -19,15 +19,15 @@ ROOT = Path(__file__).resolve().parent.parent
 
 
 def servers():
-    """Yield (name, config) with config {'url', 'token_env'} or {'command'}."""
+    """Yield (name, config) with config {'url', 'token_env'} or {'command', 'args'}."""
     for name, spec in json.loads((ROOT / 'ai/mcp.json').read_text(encoding='utf-8')).items():
         if 'command' in spec:
             # GUI agents don't inherit the shell PATH, so register an absolute path.
-            command = shutil.which(spec['command'])
+            command = shutil.which(os.path.expanduser(spec['command']))
             if not command:
                 print(f'Skip {name}: {spec["note"]}')
                 continue
-            yield name, {'command': command}
+            yield name, {'command': command, 'args': spec.get('args', [])}
             continue
         url = spec.get('url')
         if 'url_env' in spec:
@@ -41,9 +41,10 @@ def servers():
 
 def commands(name, config):
     command, url, token_env = config.get('command'), config.get('url'), config.get('token_env')
+    args = config.get('args', [])
     if shutil.which('claude'):
         if command:
-            spec = {'type': 'stdio', 'command': command, 'args': []}
+            spec = {'type': 'stdio', 'command': command, 'args': args}
         else:
             spec = {'type': 'http', 'url': url}
             if token_env:
@@ -53,13 +54,13 @@ def commands(name, config):
     if shutil.which('codex'):
         yield ['codex', 'mcp', 'remove', name], False
         if command:
-            yield ['codex', 'mcp', 'add', name, '--', command], True
+            yield ['codex', 'mcp', 'add', name, '--', command, *args], True
         else:
             yield ['codex', 'mcp', 'add', name, '--url', url] + (['--bearer-token-env-var', token_env] if token_env else []), True
     if shutil.which('gemini'):
         yield ['gemini', 'mcp', 'remove', '--scope', 'user', name], False
         if command:
-            yield ['gemini', 'mcp', 'add', '--scope', 'user', name, command], True
+            yield ['gemini', 'mcp', 'add', '--scope', 'user', name, command, *args], True
         else:
             header = ['-H', f'Authorization: Bearer ${token_env}'] if token_env else []
             yield ['gemini', 'mcp', 'add', '--scope', 'user', '--transport', 'http', *header, name, url], True

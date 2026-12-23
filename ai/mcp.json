@@ -3,6 +3,11 @@
     "command": "psyche-github-mcp",
     "note": "Install with nix profile add .#agent; reads the gh token (gh auth login) at launch."
   },
+  "paper": {
+    "command": "~/.paper/bin/paper",
+    "args": ["mcp"],
+    "note": "Install Paper Desktop and open it once; that creates the CLI."
+  },
   "sourcegraph": {
     "url_env": "SRC_ENDPOINT",
     "path": "/.api/mcp",
