@@ -273,6 +273,11 @@ bash scripts/install.sh --adopt-shell --replace-prompt
 windows that open full size with title bars, an Alt+Tab switcher with previews, Windows-style keys (`omarchy/hypr/psyche.lua`), an evening color
 temperature schedule, the September Steel theme for Omarchy, Zed and Obsidian, Fira Code for code with
 Fira Sans for text, and the dock, and sends Omarchy's agent launches to T3 Code. It backs up what it replaces and stops if Hyprland reports a config error.
+
+Empty workspaces show a translucent flight clock with local time, a moving minute scale
+and UTC (Zulu) below. The clock hides when a window opens. Run
+`omarchy plugin disable psyche.flight-clock` to turn it off until the next desktop apply.
+
 cmux is macOS-only; use kitty splits or Omarchy's bundled `herdr` for agent panes.
 
 ## AI preferences and skills

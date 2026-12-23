@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "id": "psyche.flight-clock",
+  "name": "Flight clock",
+  "version": "1.0.0",
+  "author": "psyche",
+  "description": "A minute scale with local and Zulu time for empty workspaces",
+  "kinds": ["service"],
+  "entryPoints": { "service": "FlightClock.qml" }
+}
