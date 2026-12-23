@@ -127,7 +127,7 @@
             ''
               cp -r ${self} src && chmod -R u+w src && cd src
               export HOME=$TMPDIR/home && mkdir -p $HOME
-              shellcheck scripts/*.sh bash/.bashrc bash/extras.bashrc
+              shellcheck scripts/*.sh omarchy/*.sh bash/.bashrc bash/extras.bashrc
               python3 scripts/test.py
               touch $out
             '';
