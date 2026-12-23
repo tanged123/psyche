@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "id": "psyche.window-buttons",
+  "name": "Window buttons",
+  "version": "1.0.0",
+  "author": "psyche",
+  "description": "Minimize, maximize and close the focused window",
+  "kinds": ["bar-widget"],
+  "entryPoints": { "barWidget": "BarWidget.qml" },
+  "barWidget": {
+    "displayName": "Window buttons",
+    "description": "Minimize, maximize and close the focused window",
+    "category": "Windows",
+    "allowMultiple": false,
+    "defaultSection": "right"
+  }
+}

@@ -271,7 +271,7 @@ bash scripts/install.sh --adopt-shell --replace-prompt
 
 `omarchy/apply.sh [wallpaper directory]` then sets up the desktop: a two-column
 ultrawide layout, Windows-style keys (`omarchy/hypr/psyche.lua`), an evening color
-temperature schedule, the September Steel theme for Omarchy and Zed, Fira Code, and
+temperature schedule, minimize/maximize/close buttons on the bar, the September Steel theme for Omarchy and Zed, Fira Code, and
 the dock. It backs up what it replaces and stops if Hyprland reports a config error.
 cmux is macOS-only; use kitty splits or Omarchy's bundled `herdr` for agent panes.
 

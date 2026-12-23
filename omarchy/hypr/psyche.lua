@@ -18,6 +18,10 @@ hl.config({
   },
 })
 
+-- Click to focus. The bar's window buttons act on the focused window, so crossing
+-- another window on the way to them must not change it.
+hl.config({ input = { follow_mouse = 2 } })
+
 o.launch_on_start("hyprsunset")
 
 
