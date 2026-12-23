@@ -8,8 +8,8 @@ description: Read and write the user's Obsidian vault as long-term memory shared
 ## Location
 
 `$PSYCHE_BRAIN` if set, else
-`~/Library/CloudStorage/GoogleDrive-*/My Drive/obsidian` on macOS. It syncs
-through Google Drive. If the path is missing or reads time out, say so and
+`~/Library/CloudStorage/GoogleDrive-*/My Drive/obsidian` on macOS or
+`~/Documents/obsidian` on Linux. It syncs through Google Drive. If the path is missing or reads time out, say so and
 continue without it; never create a second vault.
 
 ## Layout

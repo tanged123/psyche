@@ -244,6 +244,22 @@ class InstallerTests(unittest.TestCase):
         self.assertEqual(lines[1:], ['- `repo`: would prune 0, 1 linked worktree(s) remain'])
         self.assertEqual(warnings, [])
 
+    def test_udisks_reports_failing_drives(self):
+        drives = '/org/freedesktop/UDisks2/drives/'
+        answers = {('Good', 'SmartCriticalWarning'): '{"type":"as","data":[]}',
+                   ('Worn', 'SmartCriticalWarning'): '{"type":"as","data":["spare"]}',
+                   ('Sata', 'SmartFailing'): '{"type":"b","data":true}'}
+
+        def fake(command, timeout=600):
+            if 'tree' in command:
+                return 0, '\n'.join(drives + name for name in ['Good', 'Worn', 'Sata', 'UsbStick'])
+            answer = answers.get((command[4].rsplit('/', 1)[1], command[-1]))
+            return (0, answer) if answer else (1, 'no such interface')
+
+        with mock.patch('maintain.run', fake):
+            self.assertEqual(maintain.udisks_health(),
+                             [('Good', None), ('Worn', 'spare'), ('Sata', 'SMART failing')])
+
     def test_systemd_quote_survives_specifiers(self):
         self.assertEqual(maintain.systemd_quote('a b%h$X"\\'), '"a b%%h$$X\\"\\\\"')
 

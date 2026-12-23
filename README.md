@@ -366,6 +366,10 @@ worktree directories), and reports storage, SMART and battery health to the vaul
 `Areas/Machines/<host>/` (`$PSYCHE_BRAIN`, or Google Drive's `My Drive/obsidian`) plus
 `~/.local/state/psyche/reports/`. Exit status 1 means the report needs attention.
 
+On Linux, `scripts/brain-sync.sh setup` keeps `~/Documents/obsidian` in two-way sync
+with the vault's Drive folder every five minutes (rclone and a systemd user timer).
+It refuses a run that would delete more than 25% of the files.
+
 ## Validation
 
 ```sh
