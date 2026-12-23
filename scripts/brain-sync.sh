@@ -9,7 +9,8 @@ vault=${PSYCHE_BRAIN:-$HOME/Documents/obsidian}
 # Both sides keep an edit made on two machines at once: the older copy is renamed, not dropped.
 options=(--resilient --recover --max-lock 2m --conflict-resolve newer --conflict-loser num
     --create-empty-src-dirs --max-delete 25 --drive-skip-gdocs
-    --exclude '.obsidian/workspace*.json' --exclude '.trash/**' --exclude '.DS_Store')
+    --exclude '.obsidian/workspace*.json' --exclude '.obsidian/appearance.json'
+    --exclude '.obsidian/themes/Omarchy/**' --exclude '.trash/**' --exclude '.DS_Store')
 
 case ${1:-} in
 sync)

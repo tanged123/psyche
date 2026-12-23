@@ -271,8 +271,8 @@ bash scripts/install.sh --adopt-shell --replace-prompt
 
 `omarchy/apply.sh [wallpaper directory]` then sets up the desktop: floating
 windows that open full size with title bars, an Alt+Tab switcher with previews, Windows-style keys (`omarchy/hypr/psyche.lua`), an evening color
-temperature schedule, the September Steel theme for Omarchy and Zed, Fira Code, and
-the dock, and sends Omarchy's agent launches to T3 Code. It backs up what it replaces and stops if Hyprland reports a config error.
+temperature schedule, the September Steel theme for Omarchy, Zed and Obsidian, Fira Code for code with
+Fira Sans for text, and the dock, and sends Omarchy's agent launches to T3 Code. It backs up what it replaces and stops if Hyprland reports a config error.
 cmux is macOS-only; use kitty splits or Omarchy's bundled `herdr` for agent panes.
 
 ## AI preferences and skills
@@ -368,7 +368,7 @@ worktree directories), and reports storage, SMART and battery health to the vaul
 
 On Linux, `scripts/brain-sync.sh setup` keeps `~/Documents/obsidian` in two-way sync
 with the vault's Drive folder every five minutes (rclone and a systemd user timer).
-It refuses a run that would delete more than 25% of the files.
+It refuses a run that would delete more than 25% of the files. Theme and font settings stay per machine.
 
 ## Validation
 
