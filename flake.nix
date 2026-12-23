@@ -122,6 +122,7 @@
                 bashInteractive
                 zsh
                 shellcheck
+                openssl
               ];
             }
             ''
@@ -129,6 +130,7 @@
               export HOME=$TMPDIR/home && mkdir -p $HOME
               shellcheck scripts/*.sh omarchy/*.sh bash/.bashrc bash/extras.bashrc
               python3 scripts/test.py
+              python3 review/test_review.py
               touch $out
             '';
         formatter = pkgs.nixfmt;
