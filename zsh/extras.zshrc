@@ -72,5 +72,9 @@ if command -v entr >/dev/null 2>&1; then
     }
 fi
 
-# 9. Manual review: check out a PR (number or URL) and open it in VS Code.
-prr() { gh pr checkout "$@" && code . && gh pr view | head -20; }
+# 9. Manual review: check out a PR (number or URL) and open it in VS Code or Zed.
+prr() {
+    gh pr checkout "$@" || return
+    if command -v code >/dev/null 2>&1; then code .; else zeditor .; fi
+    gh pr view | head -20
+}

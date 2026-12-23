@@ -258,6 +258,17 @@ Don't edit deployed copies; edit this checkout and rerun installation. Check the
 dry run when migrating an older clone at a different path; automatic migration
 recognizes the current checkout and its sibling named `pysche`.
 
+### Omarchy
+
+Omarchy ships its own Bash, Git, tmux and Starship files. When the installer finds
+`~/.local/state/omarchy` it loads Psyche's shell, Git and tmux settings *after* those
+defaults, leaves the kitty font to `omarchy font set`, and writes the AI rules once to
+the `~/.agents/AGENTS.md` that Omarchy links into each agent:
+
+```sh
+bash scripts/install.sh --adopt-shell --replace-prompt
+```
+
 ## AI preferences and skills
 
 [ai/preferences.md](ai/preferences.md) holds the always-on defaults for any coding

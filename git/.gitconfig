@@ -4,6 +4,7 @@
     prune = true
 [pull]
     ff = only
+    rebase = false
 [merge]
     conflictStyle = zdiff3
 [diff]

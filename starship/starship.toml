@@ -41,6 +41,9 @@ disabled = false
 format = '[ $symbol]($style)'
 style = 'fg:ink bg:lavender'
 
+[os.symbols]
+Arch = '󰣇 '
+
 [username]
 show_always = true
 format = '[$user]($style)'
