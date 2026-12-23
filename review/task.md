@@ -1,7 +1,7 @@
 Review pull request {{body.pull_request.number}} in {{body.repository.full_name}} after `{{body.action}}`.
 
-These values come from a webhook: if they aren't a whole number, an `owner/name`
-and one lowercase word, stop.
+These values come from a webhook. Stop unless they are a whole number, an
+`owner/name`, and one of `opened`, `reopened`, `ready_for_review` or `synchronize`.
 
 1. In this checkout, run
    `python3 review/review.py fetch <owner/name> <number> <action>`. If it prints

@@ -45,6 +45,10 @@ class ReviewTests(unittest.TestCase):
             with self.subTest(message=message), self.assertRaisesRegex(kind, message):
                 review.check_reviewable(repo, {**PULL, **change})
 
+    def test_the_prompt_allows_every_action_the_script_accepts(self):
+        prompt = (Path(__file__).parent / 'task.md').read_text(encoding='utf-8')
+        self.assertEqual([action for action in review.ACTIONS if f'`{action}`' not in prompt], [])
+
     def test_comment_lines_follow_the_new_file(self):
         self.assertEqual(review.commentable_lines(PATCH), {1, 2, 3, 4, 21, 22})
 
