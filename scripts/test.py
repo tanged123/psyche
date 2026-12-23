@@ -284,6 +284,25 @@ class InstallerTests(unittest.TestCase):
         self.assertTrue(all(line.endswith(launcher) or json.dumps(launcher) in line for line in github), github)
         self.assertNotIn('Bearer', ' '.join(github))
 
+    @unittest.skipIf(os.name == 'nt', 'POSIX stub executables')
+    def test_paper_mcp_registers_design_cli_not_libpaper(self):
+        bin_dir = self.home / 'bin'
+        design_cli = self.home / '.paper/bin/paper'
+        for stub in [*(bin_dir / name for name in ['claude', 'codex', 'gemini', 'paper']), design_cli]:
+            stub.parent.mkdir(parents=True, exist_ok=True)
+            stub.write_text('#!/bin/sh\n')
+            stub.chmod(0o755)
+        env = dict(os.environ, HOME=str(self.home), PATH=str(bin_dir), SRC_ENDPOINT='')
+        result = subprocess.run([sys.executable, str(ROOT / 'scripts/mcp.py'), '--dry-run'],
+                                capture_output=True, text=True, env=env, check=True)
+        paper = [line for line in result.stdout.splitlines() if ' paper ' in line and ' add' in line]
+        spec = json.dumps({'type': 'stdio', 'command': str(design_cli), 'args': ['mcp']})
+        self.assertEqual(paper, [
+            f'Would run: claude mcp add-json -s user paper {spec}',
+            f'Would run: codex mcp add paper -- {design_cli} mcp',
+            f'Would run: gemini mcp add --scope user paper {design_cli} mcp',
+        ])
+
     def test_xdg_only_git_config_stays_authoritative(self):
         path = self.write('.config/git/config', '[pull]\n ff = false\n')
         self.run_install('--components', 'git')

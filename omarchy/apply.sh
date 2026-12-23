@@ -46,6 +46,8 @@ omarchy font set "$code_font"
 mkdir -p ~/.config/omarchy/themed
 sed "s/--font-sans: monospace, monospace;/--font-sans: \"$text_font\", sans-serif;/" \
     "${OMARCHY_PATH:-/usr/share/omarchy}/default/themed/t3code.css.tpl" >~/.config/omarchy/themed/t3code.css.tpl
+mkdir -p ~/.config/omarchy/icons/papercraft
+cp "$here"/icons/papercraft/*.svg.tpl ~/.config/omarchy/icons/papercraft/
 omarchy theme set september-steel
 appearance="${PSYCHE_BRAIN:-$HOME/Documents/obsidian}/.obsidian/appearance.json"
 if [[ -f $appearance ]]; then
@@ -54,6 +56,16 @@ if [[ -f $appearance ]]; then
     jq --arg code "$code_font" --arg text "$text_font" '. + {theme: "obsidian", cssTheme: "Omarchy", accentColor: "",
         interfaceFontFamily: $text, textFontFamily: $text, monospaceFontFamily: $code}' \
         "$backup/obsidian-appearance.json" >"$appearance"
+fi
+# xdg-open splits the quoted shell command in Paper's launcher, which drops its paper:// sign-in link.
+# The packaged launcher also turns the sandbox off where user namespaces are disabled; leave it alone there.
+paper=/usr/share/applications/paper-desktop.desktop
+override="$HOME/.local/share/applications/paper-desktop.desktop"
+if [[ -f $paper ]] && unshare -Ur true 2>/dev/null; then
+    [[ ! -e $override ]] || cp -a "$override" "$backup/"
+    sed 's|^Exec=.*|Exec=/opt/Paper/paper-desktop %U|' "$paper" | install -Dm644 /dev/stdin "$override"
+elif [[ -f $override ]] && grep -qx 'Exec=/opt/Paper/paper-desktop %U' "$override"; then
+    mv "$override" "$backup/"
 fi
 omarchy default editor zed
 omarchy dock pinned folio omarchy-browser omarchy-terminal t3code dev.zed.Zed obsidian btop spotify discord
