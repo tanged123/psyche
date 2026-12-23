@@ -248,7 +248,9 @@ function psyche-edit() {
     elif command -v zeditor >/dev/null 2>&1; then
         zeditor --wait "$@"
     else
-        "${EDITOR:-vi}" "$@"
+        local -a editor
+        read -ra editor <<<"${EDITOR:-vi}"
+        "${editor[@]}" "$@"
     fi
 }
 # Quickly edit this file (the repo version, not the local loader)

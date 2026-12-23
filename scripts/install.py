@@ -51,6 +51,10 @@ def read_text(path):
     return text.replace('\r\n', '\n'), encoding, newline
 
 
+def without_block(text):
+    return re.sub(r'^# >>> psyche >>>\n.*?^# <<< psyche <<<(?:\n|$)', '', text, flags=re.M | re.S)
+
+
 def managed(text, body, markdown=False, last=False):
     start, end = ('<!-- psyche:start -->', '<!-- psyche:end -->') if markdown else (
         '# >>> psyche >>>', '# <<< psyche <<<')
@@ -59,7 +63,7 @@ def managed(text, body, markdown=False, last=False):
     block = start + '\n' + body.rstrip() + '\n' + end + '\n'
     if last and text.startswith(start):
         # An earlier install put the block first; settings the user added below a later one stay put.
-        text = re.sub(r'\A' + re.escape(start) + r'\n.*?^' + re.escape(end) + r'(?:\n|$)', '', text, flags=re.M | re.S)
+        text = without_block(text)
     if start in text:
         pattern = re.compile(r'^' + re.escape(start) + r'\n.*?^' + re.escape(end) + r'(?:\n|$)', re.M | re.S)
         text, count = pattern.subn(lambda _: block, text)
@@ -157,7 +161,7 @@ def make_plan(args):
         return path
 
     def merge(path, body, relative=None, kind='shell', markdown=False, shell=False, last=False):
-        if markdown and path.is_symlink() and absolute(path.resolve()) == absolute((agents / 'AGENTS.md').resolve()):
+        if markdown and path.is_symlink() and os.path.realpath(path) == os.path.realpath(agents / 'AGENTS.md'):
             path = agents / 'AGENTS.md'  # One shared rules file, linked into each agent's home.
         legacy_link = known_link(path, relative)
         if (path.is_symlink() and not legacy_link) or args.manual:
@@ -197,13 +201,15 @@ def make_plan(args):
     if 'git' in components:
         source = copy('git/.gitconfig')
         ignore = copy('git/.gitignore_global')
-        # The user's existing excludesFile below this block still wins.
         body = '[include]\n    path = ' + json.dumps(source.as_posix(), ensure_ascii=False)
-        body += '\n[core]\n    excludesFile = ' + json.dumps(ignore.as_posix(), ensure_ascii=False)
         git_default = home / '.gitconfig'
         if not git_default.exists() and (config / 'git/config').exists():
             git_default = config / 'git/config'
         git_config = location(None, 'GIT_CONFIG_GLOBAL', git_default)
+        # The user's own excludesFile wins: it sits below this block, except on Omarchy.
+        existing = without_block(read_text(git_config)[0]) if omarchy and git_config.is_file() else ''
+        if not re.search(r'^\s*excludesfile\s*=', existing, re.M | re.I):
+            body += '\n[core]\n    excludesFile = ' + json.dumps(ignore.as_posix(), ensure_ascii=False)
         merge(git_config, body, 'git/.gitconfig', 'git', last=omarchy)
         old_ignore = home / '.gitignore_global'
         if not args.manual and old_ignore.is_symlink() and is_legacy(absolute(old_ignore.parent / os.readlink(old_ignore)), 'git/.gitignore_global'):
