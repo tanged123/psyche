@@ -20,7 +20,9 @@ setup)
     mkdir -p "$vault"
     rclone bisync "$remote" "$vault" "${options[@]}" --resync
     units="$HOME/.config/systemd/user"
-    script=$(realpath "$0")
+    # A copy, so moving the checkout or switching branches doesn't stop the timer.
+    script="$HOME/.local/share/psyche/brain-sync.sh"
+    install -Dm755 "$0" "$script"
     mkdir -p "$units"
     cat >"$units/psyche-brain.service" <<UNIT
 [Unit]
