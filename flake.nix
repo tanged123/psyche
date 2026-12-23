@@ -83,7 +83,7 @@
             name = "psyche-agent";
             paths = agent;
           };
-          font = pkgs.nerd-fonts.jetbrains-mono;
+          font = pkgs.nerd-fonts.fira-code;
           vscode = unfree.vscode;
           inherit (pkgs)
             python3

@@ -1,8 +1,27 @@
-# Catppuccin Mocha; keep the user's login shell.
-font-family = JetBrainsMono Nerd Font
+# September Steel; keep the user's login shell.
+font-family = FiraCode Nerd Font
 font-size = 12
-background = #1e1e2e
-foreground = #cdd6f4
+background = #252930
+foreground = #c5cbd6
+cursor-color = #61afef
+selection-background = #3f4450
+selection-foreground = #f8fafd
+palette = 0=#252930
+palette = 1=#e06c75
+palette = 2=#98c379
+palette = 3=#e5c07b
+palette = 4=#61afef
+palette = 5=#b267e6
+palette = 6=#56b6c2
+palette = 7=#c5cbd6
+palette = 8=#576073
+palette = 9=#f0808a
+palette = 10=#b1d696
+palette = 11=#f7be4f
+palette = 12=#8cc6f5
+palette = 13=#d27de5
+palette = 14=#74cbd6
+palette = 15=#c5cbd6
 background-opacity = 1
 window-padding-x = 10
 window-padding-y = 8

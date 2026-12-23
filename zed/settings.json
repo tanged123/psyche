@@ -1,0 +1,6 @@
+{
+  "theme": "September Steel",
+  "ui_font_family": "Fira Sans",
+  "buffer_font_family": "FiraCode Nerd Font",
+  "terminal": { "font_family": "FiraCode Nerd Font" }
+}

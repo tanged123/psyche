@@ -55,7 +55,7 @@ settings are copies, so moving the checkout won't break shell startup.
 
 - **Starship:** a P10K-style segmented prompt with a clock, the familiar decorative
   symbols, Git diff counts, commit hash, Nix context and slow-command duration.
-- **Ghostty on Unix:** a Catppuccin Mocha background, Nerd Font, readable text, modest padding
+- **Ghostty on Unix:** September Steel colors, FiraCode Nerd Font, readable text, modest padding
   and a steady cursor. Existing local terminal settings override these defaults.
 - **Bash / Zsh:** history settings and all original navigation, Git, Nix and utility shortcuts,
   and guarded integration
@@ -170,22 +170,22 @@ lavender and blue accents on dark segments, including a charcoal Git background.
 The prompt keeps your decorative status symbols and both added/deleted line counts,
 plus username/hostname, commit hash, C and Nix context. Diff counts deliberately
 cost more work on each prompt in large repositories; they are a chosen preference.
-Ghostty uses matching Mocha background and foreground colors.
+Ghostty, kitty and Zed use September Steel.
 
 Powerline separators and icons need a Nerd Font. Ghostty is configured for
-**JetBrainsMono Nerd Font**; select that font in Windows Terminal or another host
+**FiraCode Nerd Font**; select that font in Windows Terminal or another host
 too. On Unix with Nix, `nix profile install .#font` supplies the pinned font. If
 your desktop doesn't discover Nix profile fonts, link its
-`~/.nix-profile/share/fonts/truetype/NerdFonts/JetBrainsMono` directory into
+`~/.nix-profile/share/fonts/truetype/NerdFonts/FiraCode` directory into
 `~/.local/share/fonts/` on Linux (or install the font files through Font Book on
-macOS). Alternatively install JetBrainsMono from [Nerd Fonts](https://www.nerdfonts.com/).
+macOS). Alternatively install FiraCode from [Nerd Fonts](https://www.nerdfonts.com/).
 Restart the terminal after installing or changing fonts. Starship changes appear
 at the next prompt; refresh deployed settings with `bash scripts/install.sh --components prompt terminal`.
 
 With WSL, install the font on the **Windows host** if Windows Terminal or VS Code
 renders your terminal. Installing it only inside Linux does not supply Windows
 with the glyphs. In VS Code's user settings, set
-`"terminal.integrated.fontFamily": "JetBrainsMono Nerd Font"`. Add the same font
+`"terminal.integrated.fontFamily": "FiraCode Nerd Font"`. Add the same font
 as a fallback in `editor.fontFamily` if icons look missing when editing TOML.
 In Windows Terminal, set the profile's Appearance → Font face to that family.
 Restart the host app after installing fonts. Question-mark boxes with intact
@@ -363,10 +363,13 @@ template. `CLAUDE.md` and `GEMINI.md` import `AGENTS.md`.
   shellcheck, mermaid-cli and nixfmt from the lock.
 - [vscode/extensions.txt](vscode/extensions.txt) lists review extensions; `prr <pr>`
   checks out a PR and opens it in VS Code.
-- `macos/apply.sh` applies [macos/duti.conf](macos/duti.conf): `.md` opens in VS Code
+- On macOS, `brew install --cask zed paper-design font-fira-code-nerd-font font-fira-sans`
+  adds the editor, design canvas and fonts. `macos/apply.sh` installs the September Steel
+  theme for Zed and, when Zed has no settings yet, [zed/settings.json](zed/settings.json).
+- `macos/apply.sh` also applies [macos/duti.conf](macos/duti.conf): `.md` opens in VS Code
   even though OpenEmu also claims `.md` for Genesis ROMs (OpenEmu still imports ROMs
   added to its library).
-- kitty and Ghostty share the Catppuccin Mocha theme; kitty adds splits and remote
+- kitty and Ghostty share the September Steel theme; kitty adds splits and remote
   control (`kitten @`) for running agents side by side.
 
 ## Weekly maintenance
