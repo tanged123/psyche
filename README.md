@@ -330,6 +330,11 @@ and re-adding so reruns are idempotent. No tokens are written to config:
 - **Codecov:** no official server; CI uploads coverage and agents read the PR comment.
 - **Web search** is built into each agent.
 
+## Pull request reviewer
+
+[review/](review/README.md) reviews new pull requests through T3 Code with Codex and
+posts the findings as a GitHub App.
+
 ## Repo template
 
 ```sh
